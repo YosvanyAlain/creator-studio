@@ -152,10 +152,26 @@
   const layer = () => document.getElementById('overlays') || document.body;
   let openCount = 0;
 
+  /* One Escape handler for a stack of overlays: Escape closes only the top
+     sheet/dialog, never everything underneath it too (A-20). */
+  const overlayStack = [];
+  let escapeBound = false;
   function trapBack(close) {
-    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
+    const entry = { close };
+    overlayStack.push(entry);
+    if (!escapeBound) {
+      escapeBound = true;
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !overlayStack.length) return;
+        e.stopPropagation();
+        e.preventDefault();
+        overlayStack[overlayStack.length - 1].close();
+      }, true);
+    }
+    return () => {
+      const i = overlayStack.indexOf(entry);
+      if (i >= 0) overlayStack.splice(i, 1);
+    };
   }
 
   /* Bottom sheet (mobile) / centered panel (wide). Drag the handle down to dismiss. */
@@ -209,6 +225,11 @@
       panel.style.transform = '';
       if (dy > 90 && o.dismissable !== false) handle.close();
     }));
+    [grab, head].forEach((el) => el && el.addEventListener('pointercancel', () => {
+      startY = null;
+      panel.style.transition = '';
+      panel.style.transform = '';
+    }));
     openCount++;
     document.documentElement.classList.add('overlay-open');
     layer().appendChild(scrim);
@@ -245,7 +266,7 @@
       title: o.title, subtitle: o.subtitle, size: 'menu',
       body: h('div', { class: 'menu-list' }, o.items.filter(Boolean).map((item) => item === '-' ? h('hr', { class: 'menu-sep' }) :
         item.trailing ? row({ icon: item.icon, title: item.label, sub: item.sub, tint: item.tint, trailing: item.trailing, class: 'row-static' }) :
-        row({ icon: item.icon, title: item.label, sub: item.sub, danger: item.danger, chevron: false, tint: item.tint, onClick: () => { handle.close(); item.onClick && item.onClick(); } })))
+        row({ icon: item.icon, title: item.label, sub: item.sub, danger: item.danger, chevron: false, tint: item.tint, onClick: () => { handle.close(); if (item.onClick) Promise.resolve().then(() => item.onClick()).catch((error) => toast(t('err_generic', { msg: String(error && error.message || error) }), 'error')); } })))
     });
     return handle;
   }
@@ -274,10 +295,15 @@
 
   function kbd(text) { return h('kbd', { class: 'kbd' }, text); }
 
+  /* Resolves with the chosen files, or [] when the picker is cancelled —
+     never leaves the caller waiting or a hidden input behind (A-20). */
   function pickFile(accept, multiple) {
     return new Promise((resolve) => {
       const el = h('input', { type: 'file', accept: accept || '', multiple: !!multiple, style: { display: 'none' } });
-      el.addEventListener('change', () => { resolve([...(el.files || [])]); el.remove(); });
+      let done = false;
+      const finish = (files) => { if (!done) { done = true; resolve(files); el.remove(); } };
+      el.addEventListener('change', () => finish([...(el.files || [])]));
+      el.addEventListener('cancel', () => finish([]));
       document.body.appendChild(el);
       el.click();
     });

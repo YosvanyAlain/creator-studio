@@ -6,6 +6,7 @@ CS.i18n.add('en', {
   blk_intro_p2: 'Say what should happen', blk_intro_p2b: 'Change text, count points, play sounds, save, send to the chat. Over 300 blocks.',
   blk_intro_p3: 'See the code', blk_intro_p3b: 'Studio writes the JavaScript for you, live. Open it whenever you are ready to level up.',
   blk_start: 'Start with blocks', blk_started: 'Done: blocks now write {file}', blk_intro_note: 'Blocks will write the file {file}.',
+  blk_start_overwrite_title: 'Replace {file}?', blk_start_overwrite_body: 'That file already has code you wrote. Starting with blocks will replace it with the code the blocks generate, and the current content will be lost.', blk_start_overwrite_ok: 'Replace it',
   blk_live: 'Live · {file}', blk_paused: 'Paused · {file}', blk_view_js: 'View JS',
   blk_paused_title: 'Blocks are paused', blk_paused_body: 'You edited {file} by hand, so blocks no longer overwrite it. You can replace it with what the blocks say, or carry on with your own code.',
   blk_keep_code: 'Keep my code', blk_overwrite: 'Replace with blocks', blk_overwritten: '{file} follows the blocks again',
@@ -29,7 +30,7 @@ CS.i18n.add('en', {
   blk_new_touch: 'When touching', blk_new_touch_sub: 'For drawing or games: gives the x, y position', blk_new_update: 'When others send data', blk_new_update_sub: 'What people in the chat send (webxdc)',
   blk_new_fn: 'New function', blk_new_fn_sub: 'A named group of blocks to reuse',
   blk_ids_in_page: 'Elements on your page', blk_id_hint: 'If it does not exist yet, Studio creates it in index.html for you.',
-  blk_add_block: 'Add block', blk_add_first: 'Add the first block', blk_add_inside: 'Add inside', blk_insert_here: 'Insert a block here', blk_else: 'Otherwise',
+  blk_add_block: 'Add block', blk_add_first: 'Add the first block', blk_add_inside: 'Add inside', blk_insert_here: 'Insert a block here', blk_else: 'Otherwise', blk_catch: 'If it fails',
   blk_move: 'Move', blk_move_hint: 'Tap where the block should go', blk_move_here: 'Move here', blk_up: 'Move up', blk_down: 'Move down',
   blk_edit: 'Edit', blk_see_line: 'See its JavaScript', blk_removed: 'Block deleted', blk_unknown: 'Unknown block: {type}', blk_incomplete: 'Missing data',
   blk_val_of: 'value of #{id}',
@@ -42,6 +43,7 @@ CS.i18n.add('en', {
   blk_r_id: 'Choose a valid element (#id).', blk_r_name: 'Choose or create a variable.', blk_r_value: 'The value is missing.', blk_r_ms: 'The time must be a number of milliseconds.',
   blk_r_range: 'Check the numbers: the range is not valid.', blk_r_times: 'Say how many times, with a number.', blk_r_fn: 'Choose a function.', blk_r_key: 'Type a simple key (letters, numbers, . - _).',
   blk_r_unknown: 'This block does not exist in this version.', blk_r_params: 'Fill in the fields above.',
+  blk_r_name_collision: 'That name is already used by a variable, function, timer or helper. Rename one of them.',
   blk_code_title: 'Your JavaScript code', blk_code_sub: '{file} · {n} lines', blk_code_tip: 'This is exactly what your blocks do. Read it calmly: each event is a section with its own comment.',
   blk_open_in_code: 'Open in Code', blk_placeholders: 'Added to index.html: {ids}'
 });

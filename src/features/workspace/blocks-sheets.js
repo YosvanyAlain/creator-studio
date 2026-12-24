@@ -93,7 +93,7 @@
   }
 
   /* ---------- Block editor ---------- */
-  const REASONS = { id: 'blk_r_id', name: 'blk_r_name', value: 'blk_r_value', ms: 'blk_r_ms', range: 'blk_r_range', times: 'blk_r_times', fn: 'blk_r_fn', key: 'blk_r_key', unknown: 'blk_r_unknown' };
+  const REASONS = { id: 'blk_r_id', name: 'blk_r_name', value: 'blk_r_value', ms: 'blk_r_ms', range: 'blk_r_range', times: 'blk_r_times', fn: 'blk_r_fn', key: 'blk_r_key', unknown: 'blk_r_unknown', 'name-collision': 'blk_r_name_collision' };
 
   function editBlock(p, id, opts) {
     const o = opts || {};
@@ -218,7 +218,7 @@
       CS.mount(wrap,
         names.map((n) => h('button', { type: 'button', class: ['blk-name-chip', n === value && 'on'], onclick: () => { value = n; set(n); draw(); } }, n)),
         h('button', { type: 'button', class: 'blk-name-chip blk-name-new', onclick: async () => {
-          const name = await askIdentifier(kind === 'var' ? t('blk_var_new') : t('blk_fn_new'), names);
+          const name = await askIdentifier(kind === 'var' ? t('blk_var_new') : t('blk_fn_new'), S().takenNames(m));
           if (!name) return;
           if (kind === 'var') m.vars.push({ name, value: '' });
           else m.contexts.functions.push({ target: name, blocks: [] });

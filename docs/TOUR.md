@@ -66,7 +66,7 @@ Make the assets for your app without leaving it: **pixel art** with layers, fram
   <img src="media/en/lesson.png" width="240" alt="Lesson with a live playground">
 </p>
 
-20 short lessons in five tracks: *First steps*, *Design: HTML and CSS*, *Logic with blocks*, *JavaScript code* and *Apps to share*. Lessons mix reading, quizzes, ordering, fill-in and matching with **live playgrounds** where you change a real app and watch it update. Levels, daily streaks and medals keep it fun. A searchable reference, a glossary and a troubleshooting guide are always one tap away.
+20 short lessons in five tracks: *First steps*, *Design: HTML and CSS*, *Logic with blocks*, *JavaScript code* and *Apps to share*. Lessons mix reading, quizzes, ordering, fill-in and matching with **live playgrounds** where you change a real app and watch it update. Levels, daily streaks and medals keep it fun, and a lesson you leave halfway waits for you: the hub offers to pick up where you left off, and the step bar lets you jump back to any step you have seen. The reference keeps your favorites and recent lookups, ranks search results, and lets you copy or safely try HTML/CSS/JS examples offline; a glossary and a troubleshooting guide are always one tap away.
 
 ## 7. Tools
 

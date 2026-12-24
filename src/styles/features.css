@@ -20,11 +20,11 @@
 .hero-art .bm-tile { fill: rgba(255, 255, 255, .14); }
 .hero-hello { font-size: 13.5px; font-weight: 650; opacity: .85; letter-spacing: .02em; }
 .hero-title { font-size: 25px; font-weight: 780; letter-spacing: -.025em; margin: 4px 96px 6px 0; line-height: 1.2; }
-.hero-sub { opacity: .88; margin-bottom: 16px; max-width: 420px; font-size: 14.5px; }
+.hero-sub { opacity: .94; margin-bottom: 16px; max-width: 420px; font-size: 14.5px; }
 .btn-on-hero { background: #fff; color: #3326b8; box-shadow: 0 8px 18px -8px rgba(0, 0, 0, .4); }
 .btn-on-hero:hover:not(:disabled) { background: #f1f0ff; }
 .btn-hero-ghost { color: #fff; }
-.btn-hero-ghost:hover:not(:disabled) { background: rgba(255, 255, 255, .14); color: #fff; }
+.btn-hero-ghost:hover:not(:disabled) { background: rgba(255, 255, 255, .1); color: #fff; }
 .continue { gap: 12px; }
 .continue-actions { display: flex; gap: 6px; align-items: center; }
 .quick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -60,7 +60,7 @@
 /* ---------- Settings / about ---------- */
 .setting .segmented { flex: none; }
 .setting .row-title { white-space: normal; overflow-wrap: anywhere; }
-.setting .select { width: auto; min-width: 120px; min-height: 40px; }
+.setting .select { width: auto; min-width: 120px; min-height: 44px; }
 .about-mark { display: grid; place-items: center; }
 .about-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 0 10px; text-align: center; }
 .about-hero h1 { font-size: 24px; }
@@ -72,34 +72,34 @@
 /* ---------- Tint helpers ---------- */
 .tint-text-indigo { color: var(--tint-indigo); }
 .tint-soft-indigo { background: var(--tint-indigo-bg); }
-.sim-dot.tint-indigo { background: var(--tint-indigo); color: #fff; }
+.sim-dot.tint-indigo { background: var(--tint-indigo); color: var(--on-tint); }
 .tint-text-violet { color: var(--tint-violet); }
 .tint-soft-violet { background: var(--tint-violet-bg); }
-.sim-dot.tint-violet { background: var(--tint-violet); color: #fff; }
+.sim-dot.tint-violet { background: var(--tint-violet); color: var(--on-tint); }
 .tint-text-teal { color: var(--tint-teal); }
 .tint-soft-teal { background: var(--tint-teal-bg); }
-.sim-dot.tint-teal { background: var(--tint-teal); color: #fff; }
+.sim-dot.tint-teal { background: var(--tint-teal); color: var(--on-tint); }
 .tint-text-green { color: var(--tint-green); }
 .tint-soft-green { background: var(--tint-green-bg); }
-.sim-dot.tint-green { background: var(--tint-green); color: #fff; }
+.sim-dot.tint-green { background: var(--tint-green); color: var(--on-tint); }
 .tint-text-orange { color: var(--tint-orange); }
 .tint-soft-orange { background: var(--tint-orange-bg); }
-.sim-dot.tint-orange { background: var(--tint-orange); color: #fff; }
+.sim-dot.tint-orange { background: var(--tint-orange); color: var(--on-tint); }
 .tint-text-amber { color: var(--tint-amber); }
 .tint-soft-amber { background: var(--tint-amber-bg); }
-.sim-dot.tint-amber { background: var(--tint-amber); color: #fff; }
+.sim-dot.tint-amber { background: var(--tint-amber); color: var(--on-tint); }
 .tint-text-pink { color: var(--tint-pink); }
 .tint-soft-pink { background: var(--tint-pink-bg); }
-.sim-dot.tint-pink { background: var(--tint-pink); color: #fff; }
+.sim-dot.tint-pink { background: var(--tint-pink); color: var(--on-tint); }
 .tint-text-red { color: var(--tint-red); }
 .tint-soft-red { background: var(--tint-red-bg); }
-.sim-dot.tint-red { background: var(--tint-red); color: #fff; }
+.sim-dot.tint-red { background: var(--tint-red); color: var(--on-tint); }
 .tint-text-blue { color: var(--tint-blue); }
 .tint-soft-blue { background: var(--tint-blue-bg); }
-.sim-dot.tint-blue { background: var(--tint-blue); color: #fff; }
+.sim-dot.tint-blue { background: var(--tint-blue); color: var(--on-tint); }
 .tint-text-cyan { color: var(--tint-cyan); }
 .tint-soft-cyan { background: var(--tint-cyan-bg); }
-.sim-dot.tint-cyan { background: var(--tint-cyan); color: #fff; }
+.sim-dot.tint-cyan { background: var(--tint-cyan); color: var(--on-tint); }
 .tint-text-slate { color: var(--tint-slate); }
 .tint-soft-slate { background: var(--tint-slate-bg); }
-.sim-dot.tint-slate { background: var(--tint-slate); color: #fff; }
+.sim-dot.tint-slate { background: var(--tint-slate); color: var(--on-tint); }

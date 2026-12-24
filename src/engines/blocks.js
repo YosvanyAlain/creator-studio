@@ -1607,7 +1607,7 @@
       ]
     },
     try_catch: {
-      cat: 'advanced', sub: 'control', container: true,
+      cat: 'advanced', sub: 'control', container: true, elseBranch: true,
       es: { name: 'Intentar / si falla', desc: 'Ejecuta bloques; si hay error, ejecuta la rama alternativa.' },
       en: { name: 'Try / on error', desc: 'Runs blocks; on error runs the alternate branch.' },
       params: []
@@ -2605,6 +2605,29 @@
     };
   }
 
+  /* Deepest nesting kept from an imported/restored model. The UI indents
+     ~32px per level, so real models stay far below this; the cap only
+     stops crafted models from overflowing walk/gen/render recursion. */
+  const MAX_DEPTH = 32;
+
+  /* Validate one block list in place: plain-object blocks with a string
+     type, params always an object, id always a unique string, children
+     always arrays, nesting capped at MAX_DEPTH (deeper blocks dropped). */
+  function normalizeBlocks(list, depth, seenIds) {
+    if (!Array.isArray(list)) return [];
+    const out = [];
+    list.forEach(function (b) {
+      if (!b || typeof b !== 'object' || Array.isArray(b) || typeof b.type !== 'string' || !b.type) return;
+      if (!b.params || typeof b.params !== 'object' || Array.isArray(b.params)) b.params = {};
+      if (typeof b.id !== 'string' || !b.id || seenIds.has(b.id)) b.id = U.uid('b');
+      seenIds.add(b.id);
+      b.children = depth >= MAX_DEPTH ? [] : normalizeBlocks(b.children, depth + 1, seenIds);
+      b.childrenElse = depth >= MAX_DEPTH ? [] : normalizeBlocks(b.childrenElse, depth + 1, seenIds);
+      out.push(b);
+    });
+    return out;
+  }
+
   function normalizeModel(model) {
     const m = model && typeof model === 'object' ? model : newModel();
     if (!Array.isArray(m.vars)) m.vars = [];
@@ -2622,6 +2645,12 @@
     m.contexts.onChange = m.contexts.onChange.filter(function (t) { return t && U.isElementId(t.target) && Array.isArray(t.blocks); });
     m.contexts.onTouch = m.contexts.onTouch.filter(function (t) { return t && U.isElementId(t.target) && Array.isArray(t.blocks); });
     m.contexts.functions = m.contexts.functions.filter(function (t) { return t && U.isVarName(t.target) && Array.isArray(t.blocks); });
+    const seenIds = new Set();
+    m.contexts.onStart = normalizeBlocks(m.contexts.onStart, 0, seenIds);
+    m.contexts.onUpdate = normalizeBlocks(m.contexts.onUpdate, 0, seenIds);
+    ['onClick', 'onChange', 'onTouch', 'functions'].forEach(function (kind) {
+      m.contexts[kind].forEach(function (t) { t.blocks = normalizeBlocks(t.blocks, 0, seenIds); });
+    });
     m.version = 2;
     return m;
   }
@@ -2642,12 +2671,13 @@
   }
 
   /* Walk every block of an array recursively (children included). */
-  function walkBlocks(blocks, fn) {
+  function walkBlocks(blocks, fn, depth) {
+    if ((depth || 0) > MAX_DEPTH) return;
     (blocks || []).forEach(function (b) {
       if (!b || !b.type) return;
       fn(b);
-      walkBlocks(b.children, fn);
-      walkBlocks(b.childrenElse, fn);
+      walkBlocks(b.children, fn, (depth || 0) + 1);
+      walkBlocks(b.childrenElse, fn, (depth || 0) + 1);
     });
   }
 
@@ -2782,9 +2812,12 @@
     const out = [];
     const problems = [];
     const helpers = new Set();
+    if (!b.params || typeof b.params !== 'object' || Array.isArray(b.params)) b.params = {};
     const def = DEFS[b.type];
     if (!def) {
-      out.push(pad + '/* unknown block: ' + b.type + ' */');
+      /* Never interpolate the raw type: a crafted type could close the
+         comment and inject code into the generated file. */
+      out.push(pad + '/* unknown block: ' + String(b.type).replace(/[^\w-]/g, '?').slice(0, 60) + ' */');
       problems.push({ id: b.id, type: b.type, reason: 'unknown' });
       return { lines: out, problems, helpers };
     }
@@ -2830,7 +2863,7 @@
         const id = idParam(b); const prop = String(b.params.prop || '').trim();
         const val = String(b.params.val || '').trim();
         if (!id || !/^-?[a-zA-Z-]+$/.test(prop) || !val) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
-        else out.push(pad + "document.getElementById('" + id + "').style.setProperty('" + prop + "', '" + val.replace(/'/g, "\\'") + "');");
+        else out.push(pad + "document.getElementById('" + id + "').style.setProperty(" + JSON.stringify(prop) + ", " + JSON.stringify(val) + ");");
         break;
       }
       case 'show': {
@@ -2973,14 +3006,13 @@
         const val = valueExpr(b.params.value, ctx);
         const info = String(b.params.info || '').trim();
         const summ = String(b.params.summary || '').trim();
-        const esc = function (s) { return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'"); };
         if (!/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(key)) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'key' }); }
         else if (!val) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'value' }); }
         else {
           out.push(pad + 'if (window.webxdc) {');
           out.push(pad + '  window.webxdc.sendUpdate({');
-          out.push(pad + '    payload: { ' + key + ': ' + val + ' },' + (info ? " info: '" + esc(info) + "'," : ''));
-          out.push(pad + "    summary: '" + (summ ? esc(summ) + "'" : key + ": ' + " + (b.params.value && b.params.value.kind === 'var' ? b.params.value.name : val)));
+          out.push(pad + '    payload: { ' + key + ': ' + val + ' },' + (info ? ' info: ' + JSON.stringify(info) + ',' : ''));
+          out.push(pad + '    summary: ' + (summ ? JSON.stringify(summ) : JSON.stringify(key + ': ') + ' + ' + (b.params.value && b.params.value.kind === 'var' ? b.params.value.name : val)));
           out.push(pad + "  }, '');");
           out.push(pad + '} else {');
           out.push(pad + "  console.warn('webxdc not available (preview?)');");
@@ -3613,9 +3645,9 @@
       }
       case 'str_split': {
         const name = varParam(b, ctx); const text = valueExpr(b.params.text, ctx);
-        const sep = String(b.params.sep != null ? b.params.sep : ',').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const sep = String(b.params.sep != null ? b.params.sep : ',');
         if (!name || !text) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
-        else out.push(pad + name + ' = String(' + text + ").split('" + sep + "');");
+        else out.push(pad + name + ' = String(' + text + ").split(" + JSON.stringify(sep) + ");");
         break;
       }
       case 'str_index': {
@@ -3635,9 +3667,8 @@
         const len = Math.max(0, parseInt(b.params.len, 10) || 0);
         const side = b.params.side === 'end' ? 'End' : 'Start';
         let ch = String(b.params.ch != null ? b.params.ch : ' ').charAt(0);
-        ch = ch.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         if (!name || !text) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
-        else out.push(pad + name + ' = String(' + text + ').pad' + side + '(' + len + ", '" + ch + "');");
+        else out.push(pad + name + ' = String(' + text + ').pad' + side + '(' + len + ", " + JSON.stringify(ch) + ");");
         break;
       }
       case 'str_lines': {
@@ -3748,33 +3779,33 @@
       case 'set_opacity': {
         const id = idParam(b); const val = String(b.params.val || '').trim();
         if (!id || val === '') { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
-        else out.push(pad + "document.getElementById('" + id + "').style.opacity = '" + val.replace(/'/g, "\\'") + "';");
+        else out.push(pad + "document.getElementById('" + id + "').style.opacity = " + JSON.stringify(val) + ";");
         break;
       }
       case 'set_border': {
-        const id = idParam(b); const w = String(b.params.w || '1px').replace(/'/g, "\\'");
-        const style = String(b.params.style || 'solid').replace(/'/g, "\\'");
-        const color = String(b.params.color || '#000').replace(/'/g, "\\'");
+        const id = idParam(b); const w = String(b.params.w || '1px');
+        const style = String(b.params.style || 'solid');
+        const color = String(b.params.color || '#000');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else out.push(pad + "document.getElementById('" + id + "').style.border = '" + w + ' ' + style + ' ' + color + "';");
+        else out.push(pad + "document.getElementById('" + id + "').style.border = " + JSON.stringify(w + ' ' + style + ' ' + color) + ";");
         break;
       }
       case 'set_radius': {
-        const id = idParam(b); const r = String(b.params.r || '0').replace(/'/g, "\\'");
+        const id = idParam(b); const r = String(b.params.r || '0');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else out.push(pad + "document.getElementById('" + id + "').style.borderRadius = '" + r + "';");
+        else out.push(pad + "document.getElementById('" + id + "').style.borderRadius = " + JSON.stringify(r) + ";");
         break;
       }
       case 'set_padding': {
-        const id = idParam(b); const val = String(b.params.val || '0').replace(/'/g, "\\'");
+        const id = idParam(b); const val = String(b.params.val || '0');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else out.push(pad + "document.getElementById('" + id + "').style.padding = '" + val + "';");
+        else out.push(pad + "document.getElementById('" + id + "').style.padding = " + JSON.stringify(val) + ";");
         break;
       }
       case 'set_margin': {
-        const id = idParam(b); const val = String(b.params.val || '0').replace(/'/g, "\\'");
+        const id = idParam(b); const val = String(b.params.val || '0');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else out.push(pad + "document.getElementById('" + id + "').style.margin = '" + val + "';");
+        else out.push(pad + "document.getElementById('" + id + "').style.margin = " + JSON.stringify(val) + ";");
         break;
       }
       case 'set_position': {
@@ -3793,9 +3824,9 @@
         break;
       }
       case 'set_display': {
-        const id = idParam(b); const mode = String(b.params.mode || 'block').replace(/'/g, "\\'");
+        const id = idParam(b); const mode = String(b.params.mode || 'block');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else out.push(pad + "document.getElementById('" + id + "').style.display = '" + mode + "';");
+        else out.push(pad + "document.getElementById('" + id + "').style.display = " + JSON.stringify(mode) + ";");
         break;
       }
       case 'flex_center': {
@@ -3809,11 +3840,11 @@
       }
       case 'create_input': {
         const id = idParam(b); const parent = (b.params.parent && U.isElementId(b.params.parent)) ? b.params.parent : '';
-        const ph = String(b.params.placeholder || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const ph = String(b.params.placeholder || '');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
         else {
           out.push(pad + "wcsCreate('input', { id: '" + id + "', parent: '" + parent + "' });");
-          out.push(pad + "document.getElementById('" + id + "').placeholder = '" + ph + "';");
+          out.push(pad + "document.getElementById('" + id + "').placeholder = " + JSON.stringify(ph) + ";");
           helpers.add('wcsCreate');
         }
         break;
@@ -3894,33 +3925,33 @@
         const id = idParam(b);
         const x1 = valueExpr(b.params.x1, ctx), y1 = valueExpr(b.params.y1, ctx);
         const x2 = valueExpr(b.params.x2, ctx), y2 = valueExpr(b.params.y2, ctx);
-        const color = String(b.params.color || '#000').replace(/'/g, "\\'");
+        const color = String(b.params.color || '#000');
         const w = parseFloat(b.params.w) || 2;
         if (!id || !x1 || !y1 || !x2 || !y2) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
         else {
           out.push(pad + "{ const c = wcsCanvas('" + id + "'); if (c) { const ctx = c.getContext('2d');");
-          out.push(pad + "  ctx.strokeStyle = '" + color + "'; ctx.lineWidth = " + w + '; ctx.beginPath();');
+          out.push(pad + "  ctx.strokeStyle = " + JSON.stringify(color) + "; ctx.lineWidth = " + w + '; ctx.beginPath();');
           out.push(pad + '  ctx.moveTo(Number(' + x1 + '), Number(' + y1 + ')); ctx.lineTo(Number(' + x2 + '), Number(' + y2 + ')); ctx.stroke(); } }');
           helpers.add('wcsCanvas');
         }
         break;
       }
       case 'canvas_fill_style': {
-        const id = idParam(b); const color = String(b.params.color || '#000').replace(/'/g, "\\'");
+        const id = idParam(b); const color = String(b.params.color || '#000');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else { out.push(pad + "{ const c = wcsCanvas('" + id + "'); if (c) c.getContext('2d').fillStyle = '" + color + "'; }"); helpers.add('wcsCanvas'); }
+        else { out.push(pad + "{ const c = wcsCanvas('" + id + "'); if (c) c.getContext('2d').fillStyle = " + JSON.stringify(color) + "; }"); helpers.add('wcsCanvas'); }
         break;
       }
       case 'canvas_stroke_style': {
-        const id = idParam(b); const color = String(b.params.color || '#000').replace(/'/g, "\\'");
+        const id = idParam(b); const color = String(b.params.color || '#000');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else { out.push(pad + "{ const c = wcsCanvas('" + id + "'); if (c) c.getContext('2d').strokeStyle = '" + color + "'; }"); helpers.add('wcsCanvas'); }
+        else { out.push(pad + "{ const c = wcsCanvas('" + id + "'); if (c) c.getContext('2d').strokeStyle = " + JSON.stringify(color) + "; }"); helpers.add('wcsCanvas'); }
         break;
       }
       case 'canvas_font': {
-        const id = idParam(b); const font = String(b.params.font || '16px sans-serif').replace(/'/g, "\\'");
+        const id = idParam(b); const font = String(b.params.font || '16px sans-serif');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else { out.push(pad + "{ const c = wcsCanvas('" + id + "'); if (c) c.getContext('2d').font = '" + font + "'; }"); helpers.add('wcsCanvas'); }
+        else { out.push(pad + "{ const c = wcsCanvas('" + id + "'); if (c) c.getContext('2d').font = " + JSON.stringify(font) + "; }"); helpers.add('wcsCanvas'); }
         break;
       }
       case 'canvas_clear_rect': {
@@ -3965,9 +3996,9 @@
         break;
       }
       case 'key_pressed': {
-        const name = varParam(b, ctx); const key = String(b.params.key || 'ArrowLeft').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const name = varParam(b, ctx); const key = String(b.params.key || 'ArrowLeft');
         if (!name) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
-        else { out.push(pad + name + " = !!wcsKeys['" + key + "'];"); helpers.add('wcsKeys'); }
+        else { out.push(pad + name + " = !!wcsKeys[" + JSON.stringify(key) + "];"); helpers.add('wcsKeys'); }
         break;
       }
       case 'sprite_set_xy': {
@@ -4017,9 +4048,9 @@
         break;
       }
       case 'storage_remove': {
-        const key = String(b.params.key || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const key = String(b.params.key || '');
         if (!key) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
-        else out.push(pad + "try { localStorage.removeItem('" + key + "'); } catch (e) {}");
+        else out.push(pad + "try { localStorage.removeItem(" + JSON.stringify(key) + "); } catch (e) {}");
         break;
       }
       case 'storage_clear': {
@@ -4027,9 +4058,9 @@
         break;
       }
       case 'storage_has': {
-        const name = varParam(b, ctx); const key = String(b.params.key || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const name = varParam(b, ctx); const key = String(b.params.key || '');
         if (!name || !key) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
-        else out.push(pad + 'try { ' + name + " = localStorage.getItem('" + key + "') != null; } catch (e) { " + name + ' = false; }');
+        else out.push(pad + 'try { ' + name + " = localStorage.getItem(" + JSON.stringify(key) + ") != null; } catch (e) { " + name + ' = false; }');
         break;
       }
       case 'send_update_score': {
@@ -4039,10 +4070,10 @@
         break;
       }
       case 'send_update_payload': {
-        const key = String(b.params.key || 'data').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const key = String(b.params.key || 'data');
         const val = valueExpr(b.params.value, ctx); const info = valueExpr(b.params.info, ctx);
         if (!val) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
-        else out.push(pad + "window.webxdc.sendUpdate({ payload: { '" + key + "': " + val + ' }' + (info ? ', info: String(' + info + ')' : '') + " }, '');");
+        else out.push(pad + "window.webxdc.sendUpdate({ payload: { " + JSON.stringify(key) + ": " + val + ' }' + (info ? ', info: String(' + info + ')' : '') + " }, '');");
         break;
       }
       case 'is_self_addr': {
@@ -4077,18 +4108,18 @@
       }
       case 'object_set': {
         const obj = (b.params.obj && U.isVarName(b.params.obj) && ctx.vars.indexOf(b.params.obj) >= 0) ? b.params.obj : null;
-        const key = String(b.params.key || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const key = String(b.params.key || '');
         const val = valueExpr(b.params.value, ctx);
         if (!obj || !key || !val) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
-        else out.push(pad + 'if (!' + obj + ' || typeof ' + obj + ' !== "object") ' + obj + ' = {}; ' + obj + "['" + key + "'] = " + val + ';');
+        else out.push(pad + 'if (!' + obj + ' || typeof ' + obj + ' !== "object") ' + obj + ' = {}; ' + obj + "[" + JSON.stringify(key) + "] = " + val + ';');
         break;
       }
       case 'object_get': {
         const name = varParam(b, ctx);
         const obj = (b.params.obj && U.isVarName(b.params.obj) && ctx.vars.indexOf(b.params.obj) >= 0) ? b.params.obj : null;
-        const key = String(b.params.key || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const key = String(b.params.key || '');
         if (!name || !obj || !key) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
-        else out.push(pad + name + ' = (' + obj + " && typeof " + obj + " === 'object') ? " + obj + "['" + key + "'] : undefined;");
+        else out.push(pad + name + ' = (' + obj + " && typeof " + obj + " === 'object') ? " + obj + "[" + JSON.stringify(key) + "] : undefined;");
         break;
       }
       case 'try_catch': {
@@ -4269,51 +4300,51 @@
       }
       case 'form_field_text': {
         const id = idParam(b); const parent = (b.params.parent && U.isElementId(b.params.parent)) ? b.params.parent : '';
-        const lab = String(b.params.label || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const lab = String(b.params.label || '');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
         else {
-          out.push(pad + "wcsFormField('text', '" + id + "', '" + lab + "', '" + parent + "');");
+          out.push(pad + "wcsFormField('text', '" + id + "', " + JSON.stringify(lab) + ", '" + parent + "');");
           helpers.add('wcsForm');
         }
         break;
       }
       case 'form_field_number': {
         const id = idParam(b); const parent = (b.params.parent && U.isElementId(b.params.parent)) ? b.params.parent : '';
-        const lab = String(b.params.label || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const lab = String(b.params.label || '');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
         else {
-          out.push(pad + "wcsFormField('number', '" + id + "', '" + lab + "', '" + parent + "');");
+          out.push(pad + "wcsFormField('number', '" + id + "', " + JSON.stringify(lab) + ", '" + parent + "');");
           helpers.add('wcsForm');
         }
         break;
       }
       case 'form_field_email': {
         const id = idParam(b); const parent = (b.params.parent && U.isElementId(b.params.parent)) ? b.params.parent : '';
-        const lab = String(b.params.label || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const lab = String(b.params.label || '');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
         else {
-          out.push(pad + "wcsFormField('email', '" + id + "', '" + lab + "', '" + parent + "');");
+          out.push(pad + "wcsFormField('email', '" + id + "', " + JSON.stringify(lab) + ", '" + parent + "');");
           helpers.add('wcsForm');
         }
         break;
       }
       case 'form_checkbox': {
         const id = idParam(b); const parent = (b.params.parent && U.isElementId(b.params.parent)) ? b.params.parent : '';
-        const lab = String(b.params.label || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const lab = String(b.params.label || '');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
         else {
-          out.push(pad + "wcsFormField('checkbox', '" + id + "', '" + lab + "', '" + parent + "');");
+          out.push(pad + "wcsFormField('checkbox', '" + id + "', " + JSON.stringify(lab) + ", '" + parent + "');");
           helpers.add('wcsForm');
         }
         break;
       }
       case 'form_select': {
         const id = idParam(b); const parent = (b.params.parent && U.isElementId(b.params.parent)) ? b.params.parent : '';
-        const lab = String(b.params.label || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-        const opts = String(b.params.options || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const lab = String(b.params.label || '');
+        const opts = String(b.params.options || '');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
         else {
-          out.push(pad + "wcsFormSelect('" + id + "', '" + lab + "', '" + opts + "', '" + parent + "');");
+          out.push(pad + "wcsFormSelect('" + id + "', " + JSON.stringify(lab) + ", " + JSON.stringify(opts) + ", '" + parent + "');");
           helpers.add('wcsForm');
         }
         break;
@@ -4365,69 +4396,69 @@
         break;
       }
       case 'data_create_collection': {
-        const key = String(b.params.name || '').trim().replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const key = String(b.params.name || '').trim();
         if (!key) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
         else {
-          out.push(pad + "wcsDataEnsure('" + key + "');");
+          out.push(pad + "wcsDataEnsure(" + JSON.stringify(key) + ");");
           helpers.add('wcsData');
         }
         break;
       }
       case 'data_create_record': {
-        const col = String(b.params.collection || '').trim().replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const col = String(b.params.collection || '').trim();
         const val = valueExpr(b.params.value, ctx);
         const name = (b.params.name && U.isVarName(b.params.name) && ctx.vars.indexOf(b.params.name) >= 0) ? b.params.name : null;
         if (!col || !val) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
         else {
-          out.push(pad + (name ? (name + ' = ') : '') + "wcsDataCreate('" + col + "', " + val + ");");
+          out.push(pad + (name ? (name + ' = ') : '') + "wcsDataCreate(" + JSON.stringify(col) + ", " + val + ");");
           helpers.add('wcsData');
         }
         break;
       }
       case 'data_get_record': {
-        const name = varParam(b, ctx); const col = String(b.params.collection || '').trim().replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const name = varParam(b, ctx); const col = String(b.params.collection || '').trim();
         const rid = valueExpr(b.params.id, ctx);
         if (!name || !col || !rid) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
         else {
-          out.push(pad + name + " = wcsDataGet('" + col + "', " + rid + ");");
+          out.push(pad + name + " = wcsDataGet(" + JSON.stringify(col) + ", " + rid + ");");
           helpers.add('wcsData');
         }
         break;
       }
       case 'data_update_record': {
-        const col = String(b.params.collection || '').trim().replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const col = String(b.params.collection || '').trim();
         const rid = valueExpr(b.params.id, ctx); const val = valueExpr(b.params.value, ctx);
         if (!col || !rid || !val) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
         else {
-          out.push(pad + "wcsDataUpdate('" + col + "', " + rid + ", " + val + ");");
+          out.push(pad + "wcsDataUpdate(" + JSON.stringify(col) + ", " + rid + ", " + val + ");");
           helpers.add('wcsData');
         }
         break;
       }
       case 'data_delete_record': {
-        const col = String(b.params.collection || '').trim().replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const col = String(b.params.collection || '').trim();
         const rid = valueExpr(b.params.id, ctx);
         if (!col || !rid) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
         else {
-          out.push(pad + "wcsDataDelete('" + col + "', " + rid + ");");
+          out.push(pad + "wcsDataDelete(" + JSON.stringify(col) + ", " + rid + ");");
           helpers.add('wcsData');
         }
         break;
       }
       case 'data_find_many': {
-        const name = varParam(b, ctx); const col = String(b.params.collection || '').trim().replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const name = varParam(b, ctx); const col = String(b.params.collection || '').trim();
         if (!name || !col) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
         else {
-          out.push(pad + name + " = wcsDataAll('" + col + "');");
+          out.push(pad + name + " = wcsDataAll(" + JSON.stringify(col) + ");");
           helpers.add('wcsData');
         }
         break;
       }
       case 'data_count': {
-        const name = varParam(b, ctx); const col = String(b.params.collection || '').trim().replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const name = varParam(b, ctx); const col = String(b.params.collection || '').trim();
         if (!name || !col) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
         else {
-          out.push(pad + name + " = wcsDataAll('" + col + "').length;");
+          out.push(pad + name + " = wcsDataAll(" + JSON.stringify(col) + ").length;");
           helpers.add('wcsData');
         }
         break;
@@ -4452,10 +4483,10 @@
       }
       case 'str_template': {
         const name = varParam(b, ctx);
-        const tpl = String(b.params.template || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const tpl = String(b.params.template || '');
         const vn = (b.params.varName && U.isVarName(b.params.varName) && ctx.vars.indexOf(b.params.varName) >= 0) ? b.params.varName : null;
         if (!name || !vn) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
-        else out.push(pad + name + " = '" + tpl + "'.split('{" + vn + "}').join(String(" + vn + "));");
+        else out.push(pad + name + " = " + JSON.stringify(tpl) + ".split('{" + vn + "}').join(String(" + vn + "));");
         break;
       }
       case 'logic_is_empty': {
@@ -4477,21 +4508,21 @@
         break;
       }
       case 'style_align': {
-        const id = idParam(b); const al = String(b.params.align || 'center').replace(/'/g,"\\'");
+        const id = idParam(b); const al = String(b.params.align || 'center');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else out.push(pad + "{ const __e=document.getElementById('" + id + "'); __e.style.display='flex'; __e.style.alignItems='" + al + "'; }");
+        else out.push(pad + "{ const __e=document.getElementById('" + id + "'); __e.style.display='flex'; __e.style.alignItems=" + JSON.stringify(al) + "; }");
         break;
       }
       case 'style_gap': {
-        const id = idParam(b); const val = String(b.params.val || '8px').replace(/'/g,"\\'");
+        const id = idParam(b); const val = String(b.params.val || '8px');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else out.push(pad + "document.getElementById('" + id + "').style.gap = '" + val + "';");
+        else out.push(pad + "document.getElementById('" + id + "').style.gap = " + JSON.stringify(val) + ";");
         break;
       }
       case 'style_text_align': {
-        const id = idParam(b); const al = String(b.params.align || 'left').replace(/'/g,"\\'");
+        const id = idParam(b); const al = String(b.params.align || 'left');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else out.push(pad + "document.getElementById('" + id + "').style.textAlign = '" + al + "';");
+        else out.push(pad + "document.getElementById('" + id + "').style.textAlign = " + JSON.stringify(al) + ";");
         break;
       }
       case 'style_shadow': {
@@ -4511,11 +4542,11 @@
         break;
       }
       case 'recipe_toast_save': {
-        const key = String(b.params.key || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const key = String(b.params.key || '');
         const val = valueExpr(b.params.value, ctx); const msg = valueExpr(b.params.msg, ctx) || "'Guardado'";
         if (!key || !val) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
         else {
-          out.push(pad + "try { localStorage.setItem('" + key + "', String(" + val + ")); } catch (e) {}");
+          out.push(pad + "try { localStorage.setItem(" + JSON.stringify(key) + ", String(" + val + ")); } catch (e) {}");
           out.push(pad + 'toast(' + msg + ');');
           helpers.add('toast');
         }
@@ -4611,45 +4642,45 @@
       }
       case 'form_field_password': {
         const id = idParam(b); const parent = (b.params.parent && U.isElementId(b.params.parent)) ? b.params.parent : '';
-        const lab = String(b.params.label || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const lab = String(b.params.label || '');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else { out.push(pad + "wcsFormField('password', '" + id + "', '" + lab + "', '" + parent + "');"); helpers.add('wcsForm'); }
+        else { out.push(pad + "wcsFormField('password', '" + id + "', " + JSON.stringify(lab) + ", '" + parent + "');"); helpers.add('wcsForm'); }
         break;
       }
       case 'form_field_date': {
         const id = idParam(b); const parent = (b.params.parent && U.isElementId(b.params.parent)) ? b.params.parent : '';
-        const lab = String(b.params.label || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const lab = String(b.params.label || '');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else { out.push(pad + "wcsFormField('date', '" + id + "', '" + lab + "', '" + parent + "');"); helpers.add('wcsForm'); }
+        else { out.push(pad + "wcsFormField('date', '" + id + "', " + JSON.stringify(lab) + ", '" + parent + "');"); helpers.add('wcsForm'); }
         break;
       }
       case 'form_field_time': {
         const id = idParam(b); const parent = (b.params.parent && U.isElementId(b.params.parent)) ? b.params.parent : '';
-        const lab = String(b.params.label || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const lab = String(b.params.label || '');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else { out.push(pad + "wcsFormField('time', '" + id + "', '" + lab + "', '" + parent + "');"); helpers.add('wcsForm'); }
+        else { out.push(pad + "wcsFormField('time', '" + id + "', " + JSON.stringify(lab) + ", '" + parent + "');"); helpers.add('wcsForm'); }
         break;
       }
       case 'form_search': {
         const id = idParam(b); const parent = (b.params.parent && U.isElementId(b.params.parent)) ? b.params.parent : '';
-        const lab = String(b.params.label || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const lab = String(b.params.label || '');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else { out.push(pad + "wcsFormField('search', '" + id + "', '" + lab + "', '" + parent + "');"); helpers.add('wcsForm'); }
+        else { out.push(pad + "wcsFormField('search', '" + id + "', " + JSON.stringify(lab) + ", '" + parent + "');"); helpers.add('wcsForm'); }
         break;
       }
       case 'form_switch': {
         const id = idParam(b); const parent = (b.params.parent && U.isElementId(b.params.parent)) ? b.params.parent : '';
-        const lab = String(b.params.label || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const lab = String(b.params.label || '');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else { out.push(pad + "wcsFormField('checkbox', '" + id + "', '" + lab + "', '" + parent + "');"); helpers.add('wcsForm'); }
+        else { out.push(pad + "wcsFormField('checkbox', '" + id + "', " + JSON.stringify(lab) + ", '" + parent + "');"); helpers.add('wcsForm'); }
         break;
       }
       case 'form_slider': {
         const id = idParam(b); const parent = (b.params.parent && U.isElementId(b.params.parent)) ? b.params.parent : '';
-        const lab = String(b.params.label || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const lab = String(b.params.label || '');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
         else {
-          out.push(pad + "wcsFormField('range', '" + id + "', '" + lab + "', '" + parent + "');");
+          out.push(pad + "wcsFormField('range', '" + id + "', " + JSON.stringify(lab) + ", '" + parent + "');");
           out.push(pad + "{ const __e = document.getElementById('" + id + "'); if (__e) { __e.min='0'; __e.max='100'; } }");
           helpers.add('wcsForm');
         }
@@ -4688,20 +4719,20 @@
         break;
       }
       case 'data_find_record': {
-        const name = varParam(b, ctx); const col = String(b.params.collection || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-        const field = String(b.params.field || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const name = varParam(b, ctx); const col = String(b.params.collection || '');
+        const field = String(b.params.field || '');
         const val = valueExpr(b.params.value, ctx);
         if (!name || !col || !field || !val) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
         else {
-          out.push(pad + name + " = wcsDataAll('" + col + "').find(function(r){ return r && r['" + field + "'] == " + val + "; }) || null;");
+          out.push(pad + name + " = wcsDataAll(" + JSON.stringify(col) + ").find(function(r){ return r && r[" + JSON.stringify(field) + "] == " + val + "; }) || null;");
           helpers.add('wcsData');
         }
         break;
       }
       case 'data_clear_collection': {
-        const col = String(b.params.collection || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const col = String(b.params.collection || '');
         if (!col) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
-        else { out.push(pad + "wcsDataSave('" + col + "', []);"); helpers.add('wcsData'); }
+        else { out.push(pad + "wcsDataSave(" + JSON.stringify(col) + ", []);"); helpers.add('wcsData'); }
         break;
       }
       case 'a11y_label': {
@@ -4811,20 +4842,20 @@
       }
       case 'canvas_point': {
         const id = idParam(b); const x = valueExpr(b.params.x, ctx); const y = valueExpr(b.params.y, ctx);
-        const color = String(b.params.color || '#111').replace(/'/g,"\\'"); const r = parseFloat(b.params.r) || 2;
+        const color = String(b.params.color || '#111'); const r = parseFloat(b.params.r) || 2;
         if (!id || !x || !y) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
         else {
-          out.push(pad + "{ const c = wcsCanvas('" + id + "'); if (c) { const ctx = c.getContext('2d'); ctx.fillStyle = '" + color + "'; ctx.beginPath(); ctx.arc(Number(" + x + "), Number(" + y + "), " + r + ", 0, Math.PI*2); ctx.fill(); } }");
+          out.push(pad + "{ const c = wcsCanvas('" + id + "'); if (c) { const ctx = c.getContext('2d'); ctx.fillStyle = " + JSON.stringify(color) + "; ctx.beginPath(); ctx.arc(Number(" + x + "), Number(" + y + "), " + r + ", 0, Math.PI*2); ctx.fill(); } }");
           helpers.add('wcsCanvas');
         }
         break;
       }
       case 'canvas_arc': {
         const id = idParam(b); const x = valueExpr(b.params.x, ctx); const y = valueExpr(b.params.y, ctx); const r = valueExpr(b.params.r, ctx);
-        const color = String(b.params.color || '#111').replace(/'/g,"\\'");
+        const color = String(b.params.color || '#111');
         if (!id || !x || !y || !r) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
         else {
-          out.push(pad + "{ const c = wcsCanvas('" + id + "'); if (c) { const ctx = c.getContext('2d'); ctx.strokeStyle = '" + color + "'; ctx.beginPath(); ctx.arc(Number(" + x + "), Number(" + y + "), Number(" + r + "), 0, Math.PI*2); ctx.stroke(); } }");
+          out.push(pad + "{ const c = wcsCanvas('" + id + "'); if (c) { const ctx = c.getContext('2d'); ctx.strokeStyle = " + JSON.stringify(color) + "; ctx.beginPath(); ctx.arc(Number(" + x + "), Number(" + y + "), Number(" + r + "), 0, Math.PI*2); ctx.stroke(); } }");
           helpers.add('wcsCanvas');
         }
         break;
@@ -4842,7 +4873,7 @@
         break;
       }
       case 'canvas_alpha': {
-        const id = idParam(b); const val = String(b.params.val || '1');
+        const id = idParam(b); const rawAlpha = parseFloat(b.params.val); const val = String(isFinite(rawAlpha) ? Math.max(0, Math.min(1, rawAlpha)) : 1);
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
         else { out.push(pad + "{ const c = wcsCanvas('" + id + "'); if (c) c.getContext('2d').globalAlpha = " + val + "; }"); helpers.add('wcsCanvas'); }
         break;
@@ -4910,27 +4941,27 @@
         break;
       }
       case 'style_width': {
-        const id = idParam(b); const val = String(b.params.val || '').replace(/'/g,"\\'");
+        const id = idParam(b); const val = String(b.params.val || '');
         if (!id || !val) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
-        else out.push(pad + "document.getElementById('" + id + "').style.width = '" + val + "';");
+        else out.push(pad + "document.getElementById('" + id + "').style.width = " + JSON.stringify(val) + ";");
         break;
       }
       case 'style_height': {
-        const id = idParam(b); const val = String(b.params.val || '').replace(/'/g,"\\'");
+        const id = idParam(b); const val = String(b.params.val || '');
         if (!id || !val) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'params' }); }
-        else out.push(pad + "document.getElementById('" + id + "').style.height = '" + val + "';");
+        else out.push(pad + "document.getElementById('" + id + "').style.height = " + JSON.stringify(val) + ";");
         break;
       }
       case 'style_font_weight': {
-        const id = idParam(b); const val = String(b.params.val || '400').replace(/'/g,"\\'");
+        const id = idParam(b); const val = String(b.params.val || '400');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else out.push(pad + "document.getElementById('" + id + "').style.fontWeight = '" + val + "';");
+        else out.push(pad + "document.getElementById('" + id + "').style.fontWeight = " + JSON.stringify(val) + ";");
         break;
       }
       case 'style_overflow': {
-        const id = idParam(b); const val = String(b.params.val || 'auto').replace(/'/g,"\\'");
+        const id = idParam(b); const val = String(b.params.val || 'auto');
         if (!id) { ok = false; problems.push({ id: b.id, type: b.type, reason: 'id' }); }
-        else out.push(pad + "document.getElementById('" + id + "').style.overflow = '" + val + "';");
+        else out.push(pad + "document.getElementById('" + id + "').style.overflow = " + JSON.stringify(val) + ";");
         break;
       }
 
@@ -5101,6 +5132,7 @@
       "function wcsDataDelete(name, id) { wcsDataSave(name, wcsDataAll(name).filter(function(r){ return !r || r.id !== id; })); }"
     ],
     wcsTone: [
+      'var wcsMasterVol = 0.2;',
       'function wcsTone(freq, ms, wave, vol) {',
       '  try {',
       '    wcsTone.ctx = wcsTone.ctx || new (window.AudioContext || window.webkitAudioContext)();',
@@ -5204,6 +5236,27 @@
       '}'
     ]
   };
+
+  /* Top-level names each helper declares in the generated file. Used to
+     report collisions with user variables/functions/timers (A-02). */
+  const HELPER_NAMES = {
+    toast: ['toast'], addListItem: ['addListItem'], sleep: ['sleep'],
+    wcsCreate: ['wcsCreate'], wcsSetSrc: ['wcsSetSrc'], wcsAnimate: ['wcsAnimate'],
+    wcsKeys: ['wcsKeys'], wcsTimers: ['wcsTimerIds', 'wcsStopAllTimers'],
+    wcsNav: ['wcsNavStack', 'wcsNavShow', 'wcsNavGo', 'wcsNavBack', 'wcsNavHome', 'wcsModalOpen', 'wcsModalClose', 'wcsModalToggle'],
+    wcsCmp: ['wcsProgress'], wcsForm: ['wcsFormField', 'wcsFormSelect'],
+    wcsData: ['wcsDataKey', 'wcsDataEnsure', 'wcsDataAll', 'wcsDataSave', 'wcsDataCreate', 'wcsDataGet', 'wcsDataUpdate', 'wcsDataDelete'],
+    wcsTone: ['wcsTone', 'wcsMasterVol'], wcsPlaySound: ['wcsPlaySound'], wcsStopSounds: ['wcsStopSounds'],
+    wcsCanvas: ['wcsCanvas'], wcsTouch: ['wcsLastTouch'], wireTouch: ['wireTouch'],
+    wcsDrawImage: ['wcsDrawImage'], wireTap: ['wireTap'], wireChange: ['wireChange']
+  };
+  /* Names the UI should not offer for new variables/functions: every helper
+     name, the game engine global and the update handler. Existing models
+     using one keep working unless the matching helper is also emitted,
+     which generate() then reports as a name-collision problem. */
+  const RESERVED_NAMES = Object.keys(HELPER_NAMES).reduce(function (acc, k) {
+    return acc.concat(HELPER_NAMES[k]);
+  }, ['G', 'handleUpdate']);
 
   /* Generate the complete JS file from the model. */
   function generate(model, opts) {
@@ -5310,7 +5363,8 @@
       const res = genBlocks(f.blocks, ctx, 1);
       res.problems.forEach(function (p) { problems.push(p); });
       res.helpers.forEach(function (h) { helpers.add(h); });
-      if (!res.lines.length) return;
+      /* Empty functions are emitted too: call_action may call them, and a
+         missing declaration would be a ReferenceError with no warning. */
       const sec = [];
       sec.push('/* ---- Function ' + f.target + ' ---- */');
       sec.push('async function ' + f.target + '() {');
@@ -5319,16 +5373,19 @@
       fnSections.push(sec);
     });
 
-    /* Helpers */
+    /* Helpers. Resolve dependencies BEFORE building helperLines: wireTouch
+       writes wcsLastTouch (declared by wcsTouch), wcsStopSounds touches
+       wcsPlaySound/wcsTone, wcsDrawImage calls wcsCanvas. */
     const allHelpers = new Set(helpers);
     wireHelpers.forEach(function (h) { allHelpers.add(h); });
+    if (allHelpers.has('wireTouch')) allHelpers.add('wcsTouch');
+    if (allHelpers.has('wcsStopSounds')) { allHelpers.add('wcsPlaySound'); allHelpers.add('wcsTone'); }
+    if (allHelpers.has('wcsDrawImage')) allHelpers.add('wcsCanvas');
     const helperLines = [];
     ['wcsTouch', 'wireTouch', 'wcsDrawImage', 'wireTap', 'wireChange', 'toast', 'addListItem', 'sleep', 'wcsCreate', 'wcsSetSrc', 'wcsAnimate', 'wcsTone', 'wcsPlaySound', 'wcsStopSounds', 'wcsCanvas', 'wcsKeys', 'wcsTimers', 'wcsNav', 'wcsCmp', 'wcsForm', 'wcsData'].forEach(function (h) {
       if (allHelpers.has(h)) helperLines.push.apply(helperLines, HELPER_SRC[h]);
     });
     if (allHelpers.has('wcsGame') && CS.gameEngine) helperLines.push(CS.gameEngine.source());
-
-    if (allHelpers.has('wireTouch') || helpers.has('touch_pos')) allHelpers.add('wcsTouch');
     if (helperLines.length) {
       L.push('/* ---- Helper functions (generated) ---- */');
       helperLines.forEach(function (h) { L.push(h); });
@@ -5374,6 +5431,35 @@
       L.push('/* (No blocks yet: add blocks in the Blocks view) */');
     }
 
+    /* Name collisions would make the whole file a SyntaxError ("Identifier
+       X has already been declared") with no other sign. Report every name
+       declared more than once across variables, functions, timers and the
+       helpers actually emitted (plus G / handleUpdate when present), so
+       the problems banner points at it instead of the app just dying. */
+    const declared = new Map();
+    const declare = function (name, kind, blockId) {
+      if (!name) return;
+      if (!declared.has(name)) declared.set(name, []);
+      declared.get(name).push({ kind: kind, id: blockId || null });
+    };
+    varNames.forEach(function (n) { declare(n, 'var'); });
+    fnNames.forEach(function (n) { declare(n, 'function'); });
+    allContextArrays(model).forEach(function (arr) {
+      walkBlocks(arr, function (b) {
+        if (b.type === 'every_ms' && U.isVarName(b.params && b.params.name)) declare(b.params.name, 'timer', b.id);
+      });
+    });
+    allHelpers.forEach(function (h) {
+      (HELPER_NAMES[h] || []).forEach(function (n) { declare(n, 'helper'); });
+    });
+    if (allHelpers.has('wcsGame')) declare('G', 'helper');
+    if (hasUpdate) declare('handleUpdate', 'helper');
+    declared.forEach(function (sites, name) {
+      if (sites.length < 2) return;
+      const withId = sites.filter(function (x) { return x.id; })[0];
+      problems.push({ id: withId ? withId.id : 'name:' + name, type: 'name', reason: 'name-collision', name: name });
+    });
+
     return { code: L.join('\n') + '\n', problems: problems };
   }
 
@@ -5386,18 +5472,21 @@
     model = normalizeModel(model);
     const ids = new Set();
     const vars = model.vars.map(function (v) { return v.name; });
-    function walk(blocks) {
+    function walk(blocks, depth) {
+      if ((depth || 0) > MAX_DEPTH) return;
       (blocks || []).forEach(function (b) {
+        if (!b || typeof b !== 'object') return;
         const def = DEFS[b.type];
         if (!def) return;
+        const params = b.params && typeof b.params === 'object' ? b.params : {};
         def.params.forEach(function (p) {
-          if (p.type === 'element' && U.isElementId(b.params[p.key])) ids.add(b.params[p.key]);
-          if (p.type === 'value' && b.params[p.key] && b.params[p.key].kind === 'input' && U.isElementId(b.params[p.key].id)) {
-            ids.add(b.params[p.key].id);
+          if (p.type === 'element' && U.isElementId(params[p.key])) ids.add(params[p.key]);
+          if (p.type === 'value' && params[p.key] && params[p.key].kind === 'input' && U.isElementId(params[p.key].id)) {
+            ids.add(params[p.key].id);
           }
         });
-        walk(b.children);
-        walk(b.childrenElse);
+        walk(b.children, (depth || 0) + 1);
+        walk(b.childrenElse, (depth || 0) + 1);
       });
     }
     walk(model.contexts.onStart); walk(model.contexts.onUpdate);
@@ -5444,6 +5533,7 @@
     DEFS, CATS, OPS, SUB_LABELS: {},
     newModel, normalizeModel, newBlock,
     generate, genBlock, valueExpr, referencedElements, ensurePlaceholders,
+    collectTimerNames, RESERVED_NAMES,
     isHexColor,
     meta: function (type, lang) {
       const d = DEFS[type];

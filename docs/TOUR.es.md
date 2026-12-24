@@ -66,7 +66,7 @@ Crea los recursos de tu app sin salir de ella: **pixel art** con capas, fotogram
   <img src="media/es/lesson.png" width="240" alt="Lección con una práctica en vivo">
 </p>
 
-20 lecciones cortas en cinco rutas: *Primeros pasos*, *Diseño: HTML y CSS*, *Lógica con bloques*, *Código JavaScript* y *Apps para compartir*. Mezclan lectura, preguntas, ordenar, completar y unir con **prácticas en vivo** donde cambias una app real y la ves actualizarse. Los niveles, las rachas diarias y las medallas lo hacen divertido. La referencia con buscador, el glosario y la guía de problemas están siempre a un toque.
+20 lecciones cortas en cinco rutas: *Primeros pasos*, *Diseño: HTML y CSS*, *Lógica con bloques*, *Código JavaScript* y *Apps para compartir*. Mezclan lectura, preguntas, ordenar, completar y unir con **prácticas en vivo** donde cambias una app real y la ves actualizarse. Los niveles, las rachas diarias y las medallas lo hacen divertido, y una lección que dejas a medias te espera: el inicio te ofrece seguir donde ibas y la barra de pasos te deja volver a cualquier paso ya visto. La referencia guarda tus favoritos y consultas recientes, ordena los resultados y te deja copiar o probar ejemplos HTML/CSS/JS sin internet; el glosario y la guía de problemas están siempre a un toque.
 
 ## 7. Herramientas
 

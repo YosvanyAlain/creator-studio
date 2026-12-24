@@ -39,7 +39,7 @@ CS.i18n.add('en', {
   no_results: 'No results', no_results_body: 'Try another word or clear the filters.',
   exp_download: 'Download .xdc', exp_share: 'Share to a chat', exp_download_file: 'Save as a file',
   exp_sent: 'Sent to the chat', exp_downloaded: 'Saved: {name}',
-  imported_app: 'Imported app', imported_ok_one: '“{name}” imported (1 file)', imported_ok_other: '“{name}” imported ({n} files)',
+  imported_app: 'Imported app', imported_ok_one: '“{name}” imported (1 file)', imported_ok_other: '“{name}” imported ({n} files)', imported_skipped: '({n} skipped: too large, duplicated or not allowed)',
 
   set_appearance: 'Appearance', set_theme: 'Theme', theme_auto: 'Auto', theme_light: 'Light', theme_dark: 'Dark',
   set_text_size: 'Text size', set_motion: 'Reduce motion', set_motion_sub: 'Less movement on screen.',
@@ -79,7 +79,7 @@ CS.i18n.add('en', {
   hist_restore: 'Restore this version', hist_restore_q: 'Restore this version?', hist_restore_body: 'Your current state is saved as another version first.',
   hist_restored: 'Version restored', hist_as_copy: 'Open as a copy', hist_before_restore: 'Before restoring',
 
-  err_view_title: 'Something went wrong', err_generic: 'Error: {msg}', err_save: 'Could not save. Please try again.',
+  err_view_title: 'Something went wrong', err_generic: 'Error: {msg}', err_save: 'Could not save. Please try again.', err_reload: 'Reload',
   err_storage_full: 'Storage is full. Delete apps you do not use or make a backup.',
   err_project_missing: 'The app was not found.', err_bad_path: 'That file name is not valid.',
   err_reserved_name: '“{path}” is provided by the messenger; you do not need to create it.', err_exists: '“{path}” already exists.',

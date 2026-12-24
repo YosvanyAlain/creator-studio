@@ -53,13 +53,12 @@
           point('bolt', 'orange', t('blk_intro_p1'), t('blk_intro_p1b')),
           point('blocks', 'indigo', t('blk_intro_p2'), t('blk_intro_p2b')),
           point('code', 'teal', t('blk_intro_p3'), t('blk_intro_p3b'))),
-        ui.button({ label: t('blk_start'), icon: 'spark', variant: 'primary', size: 'lg', block: true, onClick: () => {
-          S().start(p);
-          ui.toast(t('blk_started', { file: p.blocks.generatedFile }), 'ok');
+        ui.button({ label: t('blk_start'), icon: 'spark', variant: 'primary', size: 'lg', block: true, onClick: async () => {
+          if (await S().start(p)) ui.toast(t('blk_started', { file: p.blocks.generatedFile }), 'ok');
         } }),
         h('p', { class: 'blk-intro-note' }, t('blk_intro_note', { file: trivialApp() ? 'app.js' : 'blocks.js' })));
     }
-    const trivialApp = () => !(CS.projects.text('app.js', p) || '').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/['"]use strict['"];?/, '').trim();
+    const trivialApp = () => S().trivialFile(CS.projects.text('app.js', p));
 
     function introArt() {
       const piece = (cls, w) => h('span', { class: ['blk-art-piece', cls], style: { width: w } });
@@ -213,7 +212,7 @@
       if (def && def.container) {
         card.appendChild(h('div', { class: 'blk-inner' }, blockList(b.children || (b.children = []), kind, depth + 1, frozen || isMoving)));
         if (def.elseBranch) {
-          card.appendChild(h('div', { class: 'blk-else' }, h('span', { class: 'blk-else-label' }, t('blk_else'))));
+          card.appendChild(h('div', { class: 'blk-else' }, h('span', { class: 'blk-else-label' }, t(b.type === 'try_catch' ? 'blk_catch' : 'blk_else'))));
           card.appendChild(h('div', { class: 'blk-inner' }, blockList(b.childrenElse || (b.childrenElse = []), kind, depth + 1, frozen || isMoving)));
         }
       }

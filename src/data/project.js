@@ -44,6 +44,46 @@
     return 'cube';
   }
 
+  /* Real decoded size of a data URL, never the stored `size` field: a crafted
+     backup must not smuggle a huge payload past the project limits (A-06). */
+  function dataUrlSize(dataUrl) {
+    const text = String(dataUrl || '');
+    const comma = text.indexOf(',');
+    if (comma < 0) return 0;
+    const meta = text.slice(0, comma);
+    const body = text.slice(comma + 1);
+    if (/;base64/i.test(meta)) {
+      const clean = body.replace(/\s/g, '');
+      const padding = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
+      return Math.max(0, Math.floor(clean.length * 3 / 4) - padding);
+    }
+    try { return U.textBytes(decodeURIComponent(body)); } catch (error) { return body.length; }
+  }
+
+  function validDataUrl(dataUrl) {
+    if (typeof dataUrl !== 'string') return false;
+    const m = /^data:([^,]*),([\s\S]*)$/.exec(dataUrl);
+    if (!m) return false;
+    if (/;base64/i.test(m[1])) return /^[A-Za-z0-9+/=\s]*$/.test(m[2]) && m[2].replace(/\s/g, '').length % 4 !== 1;
+    try { decodeURIComponent(m[2]); return true; } catch (error) { return false; }
+  }
+
+  /* One sanitized entry or null. Text content is always a string; data entries
+     carry a valid data URL and a size recomputed from it. */
+  function sanitizeEntry(path, entry) {
+    if (typeof entry === 'string') return { kind: 'text', content: entry };
+    if (!entry || typeof entry !== 'object') return null;
+    if (entry.kind === 'text') {
+      if (entry.content == null) return null;
+      return { kind: 'text', content: String(entry.content) };
+    }
+    if (entry.kind === 'data') {
+      if (!validDataUrl(entry.dataUrl)) return null;
+      return { kind: 'data', dataUrl: entry.dataUrl, mime: typeof entry.mime === 'string' && entry.mime ? entry.mime : U.mimeOf(path), size: dataUrlSize(entry.dataUrl) };
+    }
+    return null;
+  }
+
   function migrate(project) {
     if (!project || typeof project !== 'object') throw err('invalid-project');
     let v = typeof project.projectFormatVersion === 'number' ? project.projectFormatVersion : 0;
@@ -54,16 +94,27 @@
     }
     project.projectFormatVersion = SCHEMA;
     if (!project.id) project.id = U.uid('p');
-    if (!project.files || typeof project.files !== 'object') project.files = {};
+    if (!project.files || typeof project.files !== 'object' || Array.isArray(project.files)) project.files = {};
+    /* Sanitize every path/entry at this single choke point (backups, 2.x data,
+       snapshots all pass through here): no absolute or ".." paths can reach an
+       export, collisions after cleaning keep the first entry (A-06). */
+    const cleanFiles = {};
     for (const path of Object.keys(project.files)) {
-      const entry = project.files[path];
-      if (typeof entry === 'string') project.files[path] = { kind: 'text', content: entry };
-      else if (!entry || (entry.kind !== 'text' && entry.kind !== 'data')) delete project.files[path];
+      const clean = U.cleanPath(path);
+      if (!clean || cleanFiles[clean]) continue;
+      const entry = sanitizeEntry(clean, project.files[path]);
+      if (entry) cleanFiles[clean] = entry;
     }
+    project.files = cleanFiles;
     project.name = String(project.name || '').trim() || CS.t('project_default_name');
-    project.settings = Object.assign({ xdcName: project.name, sourceCodeUrl: '' }, project.settings || {});
+    project.settings = Object.assign({ xdcName: project.name, sourceCodeUrl: '' },
+      project.settings && typeof project.settings === 'object' ? project.settings : {});
+    project.settings.xdcName = typeof project.settings.xdcName === 'string' && project.settings.xdcName ? project.settings.xdcName : project.name;
+    project.settings.sourceCodeUrl = typeof project.settings.sourceCodeUrl === 'string' ? project.settings.sourceCodeUrl : '';
     if (!project.blocks || typeof project.blocks !== 'object') project.blocks = blankBlocks();
     ['pages', 'scenes', 'assets', 'folders', 'tags'].forEach((key) => { if (!Array.isArray(project[key])) project[key] = []; });
+    project.folders = [...new Set(project.folders.map((f) => U.cleanPath(f)).filter(Boolean))];
+    project.tags = project.tags.filter((tag) => typeof tag === 'string');
     project.recovery = project.recovery || { lastAutosaveAt: null, lastSnapshotId: null };
     project.createdAt = project.createdAt || Date.now();
     project.updatedAt = project.updatedAt || project.createdAt;
@@ -104,16 +155,18 @@
   function entrySize(entry) {
     if (!entry) return 0;
     if (entry.kind === 'text') return U.textBytes(entry.content);
-    return entry.size || Math.floor(String(entry.dataUrl || '').length * 0.75);
+    return dataUrlSize(entry.dataUrl);
   }
 
   function totalSize(p) {
     return Object.keys(p.files).reduce((sum, path) => sum + path.length + entrySize(p.files[path]), 0);
   }
 
-  function writeEntry(p, path, entry) {
+  function writeEntry(p, path, rawEntry) {
     const clean = U.cleanPath(path);
     if (!clean) throw err('bad-path');
+    const entry = sanitizeEntry(clean, rawEntry);
+    if (!entry) throw err('invalid-entry', { path: clean });
     if (RESERVED.has(clean.toLowerCase())) throw err('reserved-name', { path: clean });
     if (!p.files[clean] && Object.keys(p.files).length >= LIMITS.files) throw err('too-many-files', { max: LIMITS.files });
     const size = entrySize(entry);
@@ -126,12 +179,19 @@
   }
 
   function setManifestName(p, name) {
-    const mf = p.files['manifest.toml'];
-    if (!mf || mf.kind !== 'text') return;
-    const clean = String(name || '').replace(/["\\\n]/g, '').trim();
+    /* Strip quotes, backslashes and every control character (including \r) so the
+       name can never break out of the TOML string (A-14). */
+    const clean = String(name || '').replace(/["\\\u0000-\u001f\u007f]/g, '').trim();
     if (!clean) return;
-    mf.content = /^\s*name\s*=/m.test(mf.content) ? mf.content.replace(/^\s*name\s*=\s*".*"$/m, 'name = "' + clean + '"') : 'name = "' + clean + '"\n' + mf.content;
+    /* xdcName tracks the project name even without a manifest.toml (A-13). */
+    if (!p.settings || typeof p.settings !== 'object') p.settings = {};
     p.settings.xdcName = clean;
+    const mf = p.files && p.files['manifest.toml'];
+    if (!mf || mf.kind !== 'text') return;
+    /* Replacement function, not a string: "$&" and friends in the name stay literal. */
+    mf.content = /^\s*name\s*=/m.test(mf.content)
+      ? mf.content.replace(/^\s*name\s*=.*$/m, () => 'name = "' + clean + '"')
+      : 'name = "' + clean + '"\n' + mf.content;
   }
 
   function folderOf(path) { return U.dirname(path); }
@@ -152,7 +212,18 @@
   let saving = null;
   let lastSavedAt = null;
 
-  const autosave = U.debounce(() => { projects.save().catch((e) => CS.bus.emit('save-error', e)); }, 1200);
+  /* Autosave retries a few times with backoff: a transient quota/IDB failure must
+     not leave dirty work with nothing scheduled to save it (A-07). */
+  let saveRetries = 0;
+  const autosave = U.debounce(() => {
+    projects.save().then(() => { saveRetries = 0; }).catch((e) => {
+      CS.bus.emit('save-error', e);
+      if (dirty && current && saveRetries < 3) {
+        saveRetries += 1;
+        setTimeout(() => { if (dirty && current) autosave(); }, 4000 * saveRetries);
+      }
+    });
+  }, 1200);
 
   const projects = {
     SCHEMA, LIMITS, TINTS, migrate, create, entrySize, totalSize, setManifestName, folders,
@@ -179,9 +250,17 @@
       CS.bus.emit('project-open', current);
       return current;
     },
-    async close() {
-      if (current && dirty) await projects.save();
+    /* close({ discard: true }) drops unsaved changes instead of saving them;
+       backup restore uses it so a dirty open project cannot overwrite the
+       restored copy of itself (A-05). */
+    async close(opts) {
+      autosave.cancel();
+      if (current && dirty && !(opts && opts.discard)) {
+        try { await projects.save(); }
+        catch (error) { if (dirty) autosave(); throw error; }
+      }
       current = null;
+      dirty = false;
       CS.bus.emit('project-close');
     },
     async add(p) {
@@ -222,13 +301,19 @@
       copy.name = CS.t('project_copy_name', { name: src.name });
       copy.createdAt = copy.updatedAt = Date.now();
       copy.starred = false;
+      copy.recovery = { lastAutosaveAt: null, lastSnapshotId: null };
+      copy.workspace = { tab: null, file: null, openFiles: [] };
       setManifestName(copy, copy.name);
       await projects.add(copy);
       return copy;
     },
     async update(id, changes) {
-      const p = current && current.id === id ? current : migrate(await CS.store.get(id));
-      if (!p) throw err('not-found');
+      let p = current && current.id === id ? current : null;
+      if (!p) {
+        const raw = await CS.store.get(id);
+        if (!raw) throw err('not-found');
+        p = migrate(raw);
+      }
       if (changes.name != null) { p.name = String(changes.name).trim() || p.name; setManifestName(p, p.name); }
       if (changes.look) p.look = Object.assign({}, p.look, changes.look);
       if (changes.starred != null) p.starred = !!changes.starred;
@@ -245,12 +330,13 @@
       CS.bus.emit('projects-changed');
     },
 
-    /* ---------- Files (operate on the open project) ---------- */
-    paths(p) { return Object.keys((p || current).files).sort((a, b) => a.localeCompare(b)); },
-    get(path, p) { return (p || current).files[path] || null; },
-    text(path, p) { const f = (p || current).files[path]; return f && f.kind === 'text' ? f.content : null; },
+    /* ---------- Files (operate on the open project unless opts.project) ---------- */
+    paths(p) { const t = p || current; return t && t.files ? Object.keys(t.files).sort((a, b) => a.localeCompare(b)) : []; },
+    get(path, p) { const t = p || current; return (t && t.files && t.files[path]) || null; },
+    text(path, p) { const f = projects.get(path, p); return f && f.kind === 'text' ? f.content : null; },
     write(path, content, opts) {
       const p = (opts && opts.project) || current;
+      if (!p) throw err('no-project');
       const clean = writeEntry(p, path, toEntry(typeof content === 'string' ? { kind: 'text', content } : content));
       if (p.blocks && clean === p.blocks.generatedFile && !(opts && opts.fromBlocks) && p.blocks.model) p.blocks.handEdited = true;
       if (p === current) projects.touch('file');
@@ -260,15 +346,18 @@
     writeData(path, bytes, mime) {
       return projects.write(path, { kind: 'data', dataUrl: U.bytesToDataUrl(bytes, mime || U.mimeOf(path)), mime: mime || U.mimeOf(path), size: bytes.length });
     },
-    remove1(path) {
-      if (!current.files[path]) return false;
-      delete current.files[path];
-      projects.touch('file');
-      CS.bus.emit('file-changed', { path, removed: true, project: current });
+    remove1(path, opts) {
+      const p = (opts && opts.project) || current;
+      if (!p || !p.files || !p.files[path]) return false;
+      delete p.files[path];
+      if (p === current) projects.touch('file');
+      CS.bus.emit('file-changed', { path, removed: true, project: p });
       return true;
     },
     rename(from, to) {
       const p = current;
+      if (!p) throw err('no-project');
+      if (!p.files[from]) throw err('not-found', { path: from });
       const clean = U.cleanPath(to);
       if (!clean) throw err('bad-path');
       if (RESERVED.has(clean.toLowerCase())) throw err('reserved-name', { path: clean });
@@ -282,6 +371,7 @@
       return clean;
     },
     addFolder(path) {
+      if (!current) throw err('no-project');
       const clean = U.cleanPath(path);
       if (!clean) throw err('bad-path');
       if (folders(current).includes(clean)) throw err('exists', { path: clean });
@@ -290,6 +380,7 @@
       return clean;
     },
     renameFolder(from, to) {
+      if (!current) throw err('no-project');
       const clean = U.cleanPath(to);
       if (!clean) throw err('bad-path');
       if (clean === from) return clean;
@@ -308,6 +399,7 @@
       return clean;
     },
     removeFolder(path) {
+      if (!current) throw err('no-project');
       projects.paths().filter((p) => p.startsWith(path + '/')).forEach((p) => delete current.files[p]);
       current.folders = current.folders.filter((f) => f !== path && !f.startsWith(path + '/'));
       projects.touch('folder');
@@ -316,6 +408,7 @@
     folderOf,
     usage(p) {
       const target = p || current;
+      if (!target || !target.files) return { size: 0, files: 0, ratio: 0 };
       const size = totalSize(target);
       return { size, files: Object.keys(target.files).length, ratio: size / LIMITS.totalBytes };
     }

@@ -71,7 +71,10 @@
   };
   function def(type, sub, es, en, params, gen, extra) {
     DEFS[type] = Object.assign({
-      cat: 'engine', sub: sub, container: false, helper: 'wcsGame',
+      /* gx_on_* live in the Events category so all 24 categories are
+         visible in the palette (events used to be empty: 23 shown). */
+      cat: type.indexOf('gx_on_') === 0 ? 'events' : 'engine',
+      sub: sub, container: false, helper: 'wcsGame',
       es: { name: es[0], desc: es[1] }, en: { name: en[0], desc: en[1] },
       params: params, gen: gen
     }, extra || {});

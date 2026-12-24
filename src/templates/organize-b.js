@@ -64,7 +64,7 @@
         'app.js': String.raw`${X('/* Temporizador: guardamos la hora de fin, no los segundos, para que nunca se desvíe. */', '/* Timer: we store the end time, not the seconds, so it never drifts. */')}
 const TX = ${kit.js(TX)};
 const MINUTES = { focus: ${focus}, rest: ${rest} };
-${kit.helpers(l, ['$', 'me', 'avatar'])}
+${kit.helpers(l, ['$', 'me', 'avatar', 'onUpdate'])}
 
 const arc = $('arc');
 const LEN = 2 * Math.PI * 88;
@@ -128,8 +128,7 @@ function render() {
     : '<li class="muted">' + TX.none + '</li>';
 }
 
-window.webxdc.setUpdateListener((update) => {
-  const p = update.payload;
+onUpdate((p) => {
   if (p.day !== new Date().toDateString()) return;
   team[p.addr] = { name: p.name, n: (team[p.addr] ? team[p.addr].n : 0) + 1 };
   render();
@@ -198,7 +197,7 @@ render();
         'app.js': String.raw`${X('/* Formulario: cada persona envía todas sus respuestas juntas; vale la última. */', '/* Form: everyone sends all their answers together; the latest counts. */')}
 const TX = ${kit.js(TX)};
 const QUESTIONS = ${kit.js(qs)};
-${kit.helpers(l, ['$', 'me', 'avatar'])}
+${kit.helpers(l, ['$', 'me', 'avatar', 'onUpdate'])}
 
 const replies = new Map();
 
@@ -293,9 +292,10 @@ $('form').addEventListener('submit', (event) => {
   window.webxdc.sendUpdate({ payload: { addr: me.addr, name: me.name, answers: readForm() }, info: first ? me.name + TX.answered : '' }, '');
 });
 
-window.webxdc.setUpdateListener((update) => {
-  replies.set(update.payload.addr, update.payload);
-  if (update.payload.addr === me.addr || !$('form').contains(document.activeElement)) buildForm();
+onUpdate((p) => {
+  if (!Array.isArray(p.answers)) return;
+  replies.set(p.addr, p);
+  if (p.addr === me.addr || !$('form').contains(document.activeElement)) buildForm();
   renderResults();
 });
 buildForm();

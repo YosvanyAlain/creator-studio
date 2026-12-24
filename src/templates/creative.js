@@ -44,7 +44,7 @@ canvas { display: block; width: 100%; aspect-ratio: 1; touch-action: none; curso
 const TX = ${kit.js(TX)};
 const COLORS = ['#1b1e2e', '#e5484d', '#f59e0b', '#12a46a', '#2f6fed', '#9b51e0'];
 const SIZES = [3, 7, 14];
-${kit.helpers(l, ['$', 'me', 'uid'])}
+${kit.helpers(l, ['$', 'me', 'uid', 'onUpdate'])}
 
 const canvas = $('canvas');
 const ctx = canvas.getContext('2d');
@@ -65,8 +65,9 @@ function line(s) {
   ctx.lineWidth = s.size * w / 400;
   ctx.lineCap = ctx.lineJoin = 'round';
   ctx.beginPath();
-  s.pts.forEach((p, i) => (i ? ctx.lineTo(p[0] * w, p[1] * canvas.height) : ctx.moveTo(p[0] * w, p[1] * canvas.height)));
-  if (s.pts.length === 1) ctx.lineTo(s.pts[0][0] * w + 0.1, s.pts[0][1] * canvas.height);
+  const pts = (Array.isArray(s.pts) ? s.pts : []).filter((q) => q && typeof q === 'object');
+  pts.forEach((p, i) => (i ? ctx.lineTo(p[0] * w, p[1] * canvas.height) : ctx.moveTo(p[0] * w, p[1] * canvas.height)));
+  if (pts.length === 1) ctx.lineTo(pts[0][0] * w + 0.1, pts[0][1] * canvas.height);
   ctx.stroke();
 }
 
@@ -119,9 +120,8 @@ function tools() {
   });
 }
 
-window.webxdc.setUpdateListener((update) => {
-  const p = update.payload;
-  if (p.type === 'stroke') strokes.push(p);
+onUpdate((p) => {
+  if (p.type === 'stroke' && Array.isArray(p.pts)) strokes.push(p);
   if (p.type === 'undo') { const i = strokes.findIndex((s) => s.id === p.id && s.addr === p.addr); if (i >= 0) strokes.splice(i, 1); }
   if (p.type === 'clear') strokes.length = 0;
   redraw();
@@ -182,7 +182,7 @@ fit();
         'app.js': String.raw`${X('/* Álbum: cada foto se reduce a JPEG hasta caber en una actualización (máx. 128 KB). */', '/* Album: each photo is shrunk to JPEG until it fits in one update (max 128 KB). */')}
 const TX = ${kit.js(TX)};
 const MAX_CHARS = 100000;
-${kit.helpers(l, ['$', 'me', 'esc', 'uid', 'toast'])}
+${kit.helpers(l, ['$', 'me', 'esc', 'uid', 'toast', 'onUpdate'])}
 
 const photos = new Map();
 let pending = null, open = null;
@@ -250,9 +250,8 @@ function render() {
   });
 }
 
-window.webxdc.setUpdateListener((update) => {
-  const p = update.payload;
-  if (p.type === 'add') photos.set(p.id, p);
+onUpdate((p) => {
+  if (p.type === 'add' && typeof p.img === 'string') photos.set(p.id, p);
   if (p.type === 'delete' && photos.has(p.id) && photos.get(p.id).addr === p.addr) photos.delete(p.id);
   render();
 });

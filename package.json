@@ -1,6 +1,6 @@
 {
   "name": "creator-studio",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Create webxdc mini apps from inside Delta Chat, with or without code: templates, visual blocks, a code editor, live multi-peer preview, creative studio and tools. No runtime dependencies.",
   "private": true,
   "scripts": {

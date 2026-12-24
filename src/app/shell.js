@@ -4,7 +4,7 @@
   const CS = globalThis.CS;
   const { h, icon, ui, router } = CS;
   const t = (...a) => CS.t(...a);
-  const VERSION = '3.0.0';
+  const VERSION = '3.1.0';
   /* The splash animation settles at ~1.9 s, then holds briefly before the app appears. */
   const SPLASH_MIN = 2900;
   const SPLASH_MAX = 6500;
@@ -84,26 +84,50 @@
     setTimeout(() => splash.remove(), 600);
   }
 
+  /* Last-resort screen: a boot failure must never leave a blank app (A-19). */
+  function bootError(error) {
+    console.error(error);
+    const splash = document.getElementById('splash');
+    if (splash) splash.remove();
+    const host = document.getElementById('app') || document.body;
+    let title = 'Something went wrong';
+    let reload = 'Reload';
+    try { title = t('err_view_title'); reload = t('err_reload'); } catch (e) { /* i18n itself failed */ }
+    host.appendChild(h('div', { class: 'empty' },
+      h('h3', { class: 'empty-title' }, title),
+      h('p', { class: 'empty-body' }, String(error && error.message || error)),
+      h('button', { type: 'button', class: 'btn btn-primary', onclick: () => location.reload() }, reload)));
+  }
+
   async function boot() {
     const started = window.__csStart || performance.now();
     const failsafe = setTimeout(() => hideSplash(started - SPLASH_MAX), SPLASH_MAX);
-    CS.i18n.init();
-    applyTheme();
-    if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
-    CS.bus.on('settings', ({ key }) => { if (['theme', 'font', 'reduceMotion', '*'].includes(key)) applyTheme(); });
-    CS.bus.on('lang', () => location.reload());
-    CS.viewport.init();
-    buildShell();
-    CS.bus.on('route', onRoute);
-    CS.bus.on('save-error', (e) => ui.toast(e && e.code === 'storage-full' ? t('err_storage_full') : t('err_save'), 'error'));
-    try { await CS.store.init(); } catch (error) { console.error(error); }
-    CS.snapshots.init();
-    if (CS.webxdcBridge) CS.webxdcBridge.init();
-    await router.switchTab('home');
-    clearTimeout(failsafe);
-    hideSplash(started);
-    window.addEventListener('beforeunload', () => { CS.projects.flush(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) CS.projects.flush(); });
+    try {
+      CS.i18n.init();
+      applyTheme();
+      if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+      CS.bus.on('settings', ({ key }) => { if (['theme', 'font', 'reduceMotion', '*'].includes(key)) applyTheme(); });
+      /* Flush pending edits before the language reload loses them (A-19). */
+      CS.bus.on('lang', async () => {
+        try { await CS.projects.flush(); } catch (error) { console.error(error); }
+        location.reload();
+      });
+      CS.viewport.init();
+      buildShell();
+      CS.bus.on('route', onRoute);
+      CS.bus.on('save-error', (e) => ui.toast(e && e.code === 'storage-full' ? t('err_storage_full') : t('err_save'), 'error'));
+      try { await CS.store.init(); } catch (error) { console.error(error); }
+      CS.snapshots.init();
+      if (CS.webxdcBridge) CS.webxdcBridge.init();
+      await router.switchTab('home');
+      clearTimeout(failsafe);
+      hideSplash(started);
+      window.addEventListener('beforeunload', () => { CS.projects.flush().catch(() => {}); });
+      document.addEventListener('visibilitychange', () => { if (document.hidden) CS.projects.flush().catch(() => {}); });
+    } catch (error) {
+      clearTimeout(failsafe);
+      bootError(error);
+    }
   }
 
   CS.app = { boot, VERSION, setChrome, applyTheme, TABS, get els() { return els; } };

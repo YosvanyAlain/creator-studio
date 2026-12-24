@@ -36,7 +36,7 @@
 
   /* ---------- Kit: helpers every template uses to write its files ---------- */
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const js = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
+  const js = (v) => JSON.stringify(v == null ? '' : v).replace(/</g, '\\u003c');
   const lines = (s) => String(s || '').split('\n').map((x) => x.trim()).filter(Boolean);
   const hex = (c, d) => (/^#[0-9a-f]{6}$/i.test(String(c || '')) ? c : d || '#5b4ff5');
 
@@ -140,12 +140,12 @@
     const all = {
       $: "const $ = (id) => document.getElementById(id);",
       me: "const me = { addr: window.webxdc.selfAddr, name: window.webxdc.selfName };",
-      esc: "const esc = (s) => String(s).replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[c]));",
+      esc: "const esc = (s) => String(s == null ? '' : s).replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[c]));",
       color: [
         '/* A stable color for each person. */',
         "const color = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return 'hsl(' + (Math.abs(h) % 360) + ' 62% 52%)'; };"
       ].join('\n'),
-      avatar: "const avatar = (name) => '<span class=\"avatar\" style=\"background:' + color(name) + '\">' + esc((name || '?').trim().charAt(0).toUpperCase()) + '</span>';",
+      avatar: "const avatar = (name) => '<span class=\"avatar\" style=\"background:' + color(name) + '\">' + esc((String(name || '?').trim().charAt(0) || '?').toUpperCase()) + '</span>';",
       toast: [
         'function toast(text) {',
         "  let el = document.querySelector('.toast');",
@@ -155,11 +155,20 @@
         '}'
       ].join('\n'),
       uid: "const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);",
+      onUpdate: [
+        l === 'en' ? '/* Receive updates, ignoring malformed payloads so one bad update cannot break the app. */'
+          : '/* Recibe actualizaciones ignorando las malformadas: una mala no debe romper la app. */',
+        'const onUpdate = (fn) => window.webxdc.setUpdateListener((update) => {',
+        '  const p = update && update.payload;',
+        "  if (!p || typeof p !== 'object' || Array.isArray(p)) return;",
+        '  fn(p);',
+        '});'
+      ].join('\n'),
       ago: l === 'en'
         ? "const ago = (t) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'now' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 86400 ? Math.floor(s / 3600) + ' h' : new Date(t).toLocaleDateString(); };"
         : "const ago = (t) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'ahora' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 86400 ? Math.floor(s / 3600) + ' h' : new Date(t).toLocaleDateString(); };"
     };
-    const order = ['$', 'me', 'esc', 'color', 'avatar', 'toast', 'uid', 'ago'];
+    const order = ['$', 'me', 'esc', 'color', 'avatar', 'toast', 'uid', 'ago', 'onUpdate'];
     const want = new Set(names);
     if (want.has('avatar')) { want.add('color'); want.add('esc'); }
     return order.filter((k) => want.has(k)).map((k) => all[k]).join('\n');
@@ -201,7 +210,7 @@
     const b = build(def, opts.lang || lang(), opts.values);
     const isStarter = starters.includes(def);
     const p = CS.projects.create({
-      name: (opts.name || b.name).trim(), files: b.files, blocks: b.blocks, look: opts.look || b.look,
+      name: String(opts.name || b.name).trim(), files: b.files, blocks: b.blocks, look: opts.look || b.look,
       template: isStarter ? null : def.id, starter: isStarter ? def.id : null
     });
     p.workspace = Object.assign({}, p.workspace, { tab: b.tab, file: p.files['index.html'] ? 'index.html' : null });

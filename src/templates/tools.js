@@ -164,13 +164,13 @@ renderHistory();
         'app.js': String.raw`${X('/* Marcador: cada actualización suma o resta puntos a un equipo. */', '/* Scoreboard: each update adds or removes points for a team. */')}
 const TX = ${kit.js(TX)};
 const TEAMS = ${kit.js(teams)};
-${kit.helpers(l, ['$', 'me', 'esc'])}
+${kit.helpers(l, ['$', 'me', 'esc', 'onUpdate'])}
 
 let round = 0, scores = TEAMS.map(() => 0), last = null;
 
 function apply(p) {
   if (p.type === 'reset' && p.round === round + 1) { round = p.round; scores = TEAMS.map(() => 0); last = null; }
-  if (p.type === 'add' && p.round === round) { scores[p.team] = Math.max(0, scores[p.team] + p.delta); last = p; }
+  if (p.type === 'add' && p.round === round && Number.isInteger(p.team) && scores[p.team] != null && Number.isFinite(p.delta)) { scores[p.team] = Math.max(0, scores[p.team] + p.delta); last = p; }
 }
 
 function render(bumped) {
@@ -196,9 +196,9 @@ $('reset').onclick = () => {
   window.webxdc.sendUpdate({ payload: { type: 'reset', round: round + 1 }, info }, '');
 };
 
-window.webxdc.setUpdateListener((update) => {
-  apply(update.payload);
-  render(update.payload.type === 'add' ? update.payload.team : -1);
+onUpdate((p) => {
+  apply(p);
+  render(p.type === 'add' ? p.team : -1);
 });
 render(-1);
 `

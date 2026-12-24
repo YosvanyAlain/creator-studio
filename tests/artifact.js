@@ -1,10 +1,14 @@
-/* Checks the release packages: python3 build.py && node tests/artifact.js */
+/* Checks the release packages: python3 build.py && node tests/artifact.js
+   The Monaco boot is part of the suite: if playwright-core/Chromium is unavailable it
+   FAILS, unless CS_ALLOW_MONACO_SKIP=1 (or --allow-skip) is set explicitly.
+   CHROMIUM_PATH / CHROMIUM_ARGS work as in tests/chromium.js. */
 'use strict';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const vm = require('vm');
 const http = require('http');
+const { launchOptions } = require('./chromium');
 
 const ROOT = path.join(__dirname, '..');
 const PACKAGES = [
@@ -86,9 +90,14 @@ async function inspect(pkg, Z) {
 }
 
 /* Boots the Monaco package for real and types into the editor. */
+const allowMonacoSkip = process.env.CS_ALLOW_MONACO_SKIP === '1' || process.argv.includes('--allow-skip');
 async function bootMonaco(files) {
   let chromium;
-  try { ({ chromium } = require('playwright-core')); } catch (error) { console.log('  (playwright-core missing: Monaco boot skipped)'); return; }
+  try { ({ chromium } = require('playwright-core')); } catch (error) {
+    if (allowMonacoSkip) { console.log('  WARNING: Monaco boot SKIPPED (playwright-core missing, CS_ALLOW_MONACO_SKIP set) — Monaco was NOT verified'); return; }
+    check('monaco: playwright-core available (or set CS_ALLOW_MONACO_SKIP=1 to skip explicitly)', false, error.message);
+    return;
+  }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-monaco-'));
   for (const [p, data] of files) { fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), data); }
   fs.copyFileSync(path.join(__dirname, 'mock-webxdc.js'), path.join(dir, 'webxdc.js'));
@@ -101,16 +110,11 @@ async function bootMonaco(files) {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + server.address().port;
-  const exe = (() => {
-    if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
-    const cache = path.join(os.homedir(), '.cache', 'ms-playwright');
-    if (!fs.existsSync(cache)) return undefined;
-    for (const d of fs.readdirSync(cache).filter((x) => /^chromium-\d+$/.test(x)).sort().reverse()) {
-      for (const sub of ['chrome-linux64/chrome', 'chrome-linux/chrome']) if (fs.existsSync(path.join(cache, d, sub))) return path.join(cache, d, sub);
-    }
-    return undefined;
-  })();
-  const browser = await chromium.launch({ executablePath: exe });
+  let browser;
+  try { browser = await chromium.launch(launchOptions()); } catch (error) {
+    if (allowMonacoSkip) { console.log('  WARNING: Monaco boot SKIPPED (Chromium did not start, CS_ALLOW_MONACO_SKIP set) — Monaco was NOT verified: ' + error.message); server.close(); fs.rmSync(dir, { recursive: true, force: true }); return; }
+    throw error;
+  }
   const errors = [];
   try {
     const page = await (await browser.newContext({ viewport: { width: 900, height: 800 } })).newPage();

@@ -24,6 +24,7 @@
     let editor = null;
     let saveTimer = null;
     let pendingPath = null;
+    let closedEmpty = false; /* user closed the last tab: do not auto-reopen defaults */
 
     const chips = h('div', { class: 'file-chips', role: 'tablist' });
     const editorHost = h('div', { class: 'code-host' });
@@ -51,6 +52,7 @@
     /* ---------- Files ---------- */
     const textPaths = () => CS.projects.paths(p).filter((x) => p.files[x].kind === 'text');
     function openList() {
+      if (closedEmpty) { wsState.openFiles = []; return wsState.openFiles; }
       const list = (wsState.openFiles || []).filter((x) => p.files[x] && p.files[x].kind === 'text');
       if (wsState.file && p.files[wsState.file] && !list.includes(wsState.file)) list.unshift(wsState.file);
       if (!list.length) {
@@ -80,6 +82,7 @@
 
     function open(path, opts) {
       if (!p.files[path]) return;
+      closedEmpty = false;
       if (p.files[path].kind !== 'text') { CS.wsFiles && CS.wsFiles.preview(api, path); return; }
       flushSave();
       ensureEditor();
@@ -96,10 +99,17 @@
     }
 
     function closeFile(path) {
-      wsState.openFiles = wsState.openFiles.filter((x) => x !== path);
+      if (editor && editor.path === path) flushSave();
+      wsState.openFiles = (wsState.openFiles || []).filter((x) => x !== path);
+      /* Clear the active file first: openList() re-inserts wsState.file,
+         which used to resurrect the tab being closed. */
+      if (wsState.file === path) wsState.file = null;
       if (editor && editor.path === path) {
-        const next = openList()[0];
-        if (next) open(next); else showEmpty();
+        const next = openList().find((x) => x !== path);
+        if (next) { open(next); return; }
+        closedEmpty = true;
+        wsState.openFiles = [];
+        showEmpty();
       }
       renderChips();
       CS.projects.touch('workspace');

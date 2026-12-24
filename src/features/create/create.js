@@ -44,7 +44,7 @@
   /* ---------- Hub ---------- */
   function renderHub(params) {
     const p = params || {};
-    if (p.section === 'games') filter = 'games';
+    filter = TP.CATS.some((c) => c.id === p.section) ? p.section : 'all';
     const grid = h('div', { class: 'cr-grid' });
     const chips = h('div', { class: 'cr-chips', role: 'toolbar' });
     function paint() {
@@ -69,7 +69,7 @@
         moreItem('tools', 'blue', t('cr_tools'), t('cr_tools_sub'), () => router.go('tools')),
         moreItem('sprite', 'orange', t('cr_pixel'), t('cr_pixel_sub'), () => CS.studio && CS.studio.open('pixel')),
         moreItem('wave', 'teal', t('cr_sound'), t('cr_sound_sub'), () => CS.studio && CS.studio.open('audio')))));
-    if (p.section === 'templates' || p.section === 'games') {
+    if (p.section === 'templates' || filter !== 'all') {
       requestAnimationFrame(() => { const el = view.querySelector('.cr-templates'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); });
     }
     return view;
@@ -105,9 +105,10 @@
     const values = TP.defaults(def, l);
     const project = TP.preview(def, l, values);
     const peers = def.peers || 1;
-    const stage = h('div', { class: ['cr-stage', peers > 1 && 'multi'] });
+    const stage = h('div', { class: ['cr-stage', peers > 1 && 'multi'], role: 'group', 'aria-label': t('cr_preview') });
     const sim = CS.sim.create({ project, peers });
-    current = { sim };
+    if (current && current.ro) current.ro.disconnect();
+    current = { sim, ro: null };
     sim.on((e) => {
       if (e.type !== 'reload') return;
       CS.mount(stage, e.frames.map((frame, i) => h('div', { class: 'cr-device' },
@@ -126,16 +127,20 @@
       frame.style.height = Math.round(hgt / k) + 'px';
       frame.style.transform = k === 1 ? '' : 'scale(' + k + ')';
     });
-    if (window.ResizeObserver) new ResizeObserver(fit).observe(stage);
+    if (window.ResizeObserver) { current.ro = new ResizeObserver(fit); current.ro.observe(stage); }
     const refresh = CS.util.debounce(() => {
       const next = TP.preview(def, l, values);
       project.files = next.files;
       project.blocks = next.blocks;
       sim.resetData();
     }, 350);
-    const fields = (def.fields || []).map((f) => h('div', { class: 'cr-field' },
+    const fieldsHost = h('div', { class: 'cr-fields' });
+    const paintFields = () => CS.mount(fieldsHost, (def.fields || []).map((f) => h('div', { class: 'cr-field' },
       h('div', { class: 'cr-field-label' }, f.label ? L(f.label) : f.k === 'title' ? t('cr_name') : t('cr_color')),
-      fieldControl(f, values[f.k], (v) => { values[f.k] = v; refresh(); })));
+      fieldControl(f, values[f.k], (v) => { values[f.k] = v; refresh(); }))));
+    paintFields();
+    const resetFields = ui.button({ label: t('cr_reset_fields'), icon: 'refresh', variant: 'ghost', size: 'sm',
+      onClick: () => { Object.assign(values, TP.defaults(def, l)); paintFields(); refresh(); } });
     const files = Object.keys(TP.build(def, l, values).files).map((path) => {
       const kind = /\.html$/.test(path) ? ['fileHtml', 'cr_file_html'] : /\.css$/.test(path) ? ['fileCss', 'cr_file_css'] : def.blocks ? ['blocks', 'cr_file_blocks'] : ['fileJs', 'cr_file_js'];
       return h('div', { class: 'cr-file' }, CS.icon(kind[0]), h('code', {}, path), h('span', {}, t(kind[1])));
@@ -166,7 +171,7 @@
           ui.iconButton('refresh', t('cr_restart'), () => sim.resetData(), { size: 'sm' })),
         stage,
         peers > 1 ? h('p', { class: 'cr-hint' }, t('cr_try_both')) : null),
-      fields.length ? ui.section(t('cr_customize'), null, h('p', { class: 'cr-sub' }, t('cr_customize_sub')), h('div', { class: 'cr-fields' }, fields)) : null,
+      (def.fields || []).length ? ui.section(t('cr_customize'), resetFields, h('p', { class: 'cr-sub' }, t('cr_customize_sub')), fieldsHost) : null,
       def.learn ? ui.section(t('cr_learn'), null, h('ul', { class: 'cr-learn' }, def.learn.map((x) => h('li', {}, CS.icon('checkCircle'), L(x))))) : null,
       ui.section(t('cr_files'), null, h('div', { class: 'cr-files' }, files)),
       h('div', { class: 'cr-foot' }, createBtn));
@@ -188,12 +193,17 @@
       ui.tile(o.icon, o.tint), h('span', { class: 'cr-opt-text' }, h('b', {}, t(key + o.id)), h('small', {}, t(key + o.id + '_sub'))), CS.icon('chevronRight'));
   }
 
+  const FILL = { games: ['group', 'organize', 'tools', 'creative'], group: ['organize', 'tools', 'games', 'creative'],
+    organize: ['tools', 'group', 'games', 'creative'], tools: ['organize', 'creative', 'group', 'games'],
+    creative: ['tools', 'organize', 'group', 'games'] };
   function suggestions(goal, who) {
-    let list = TP.list(goal.cat);
-    if (who === 'solo') list = list.filter((d) => (d.peers || 1) === 1).concat(list.filter((d) => (d.peers || 1) > 1));
-    if (who === 'group') list = list.filter((d) => (d.peers || 1) > 1).concat(list.filter((d) => (d.peers || 1) === 1));
-    if (goal.cat !== 'games' && goal.cat !== 'group' && who === 'group') list = list.concat(TP.list('group').filter((d) => !list.includes(d)));
-    return list.slice(0, 4);
+    const solo = (d) => (d.peers || 1) === 1;
+    const byWho = (list) => who === 'solo' ? list.filter(solo).concat(list.filter((d) => !solo(d)))
+      : who === 'group' ? list.filter((d) => !solo(d)).concat(list.filter(solo)) : list;
+    let list = byWho(TP.list(goal.cat));
+    const fillers = byWho((FILL[goal.cat] || []).flatMap((c) => TP.list(c)).filter((d) => !list.includes(d)));
+    if (who === 'solo' && !list.slice(0, 4).some(solo)) list = list.slice(0, 2).concat(fillers.filter(solo), list.slice(2));
+    return list.concat(fillers).slice(0, 4);
   }
 
   function wizard() {
@@ -231,7 +241,7 @@
   router.register('create', { tab: 'create', root: true, largeTitle: true, title: () => t('tab_create'), render: renderHub,
     actions: () => [ui.iconButton('wand', t('wz_title'), () => wizard())] });
   router.register('template', { tab: 'create', backTo: 'create', title: (p) => { const d = TP.get(p && p.id); return d ? L(d.name) : ''; }, render: renderTemplate,
-    leave: () => { if (current) { current.sim.destroy(); current = null; } } });
+    leave: () => { if (current) { if (current.ro) current.ro.disconnect(); current.sim.destroy(); current = null; } } });
 
   CS.create = { wizard, fieldControl };
 })();

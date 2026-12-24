@@ -39,7 +39,7 @@ CS.i18n.add('es', {
   no_results: 'Sin resultados', no_results_body: 'Prueba con otra palabra o quita los filtros.',
   exp_download: 'Descargar .xdc', exp_share: 'Compartir en un chat', exp_download_file: 'Guardar como archivo',
   exp_sent: 'Enviado al chat', exp_downloaded: 'Guardado: {name}',
-  imported_app: 'App importada', imported_ok_one: '«{name}» importada (1 archivo)', imported_ok_other: '«{name}» importada ({n} archivos)',
+  imported_app: 'App importada', imported_ok_one: '«{name}» importada (1 archivo)', imported_ok_other: '«{name}» importada ({n} archivos)', imported_skipped: '({n} saltados: demasiado grandes, duplicados o no permitidos)',
 
   set_appearance: 'Apariencia', set_theme: 'Tema', theme_auto: 'Auto', theme_light: 'Claro', theme_dark: 'Oscuro',
   set_text_size: 'Tamaño del texto', set_motion: 'Reducir animaciones', set_motion_sub: 'Menos movimiento en pantalla.',
@@ -79,7 +79,7 @@ CS.i18n.add('es', {
   hist_restore: 'Restaurar esta versión', hist_restore_q: '¿Restaurar esta versión?', hist_restore_body: 'Tu estado actual se guardará antes como otra versión.',
   hist_restored: 'Versión restaurada', hist_as_copy: 'Abrir como copia', hist_before_restore: 'Antes de restaurar',
 
-  err_view_title: 'Algo salió mal', err_generic: 'Error: {msg}', err_save: 'No se pudo guardar. Inténtalo de nuevo.',
+  err_view_title: 'Algo salió mal', err_generic: 'Error: {msg}', err_save: 'No se pudo guardar. Inténtalo de nuevo.', err_reload: 'Recargar',
   err_storage_full: 'El almacenamiento está lleno. Borra apps que no uses o haz un respaldo.',
   err_project_missing: 'No se encontró la app.', err_bad_path: 'Ese nombre de archivo no es válido.',
   err_reserved_name: '«{path}» lo pone el mensajero; no hace falta crearlo.', err_exists: 'Ya existe «{path}».',

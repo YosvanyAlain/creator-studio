@@ -30,6 +30,11 @@
     };
 
     function num(v, d) { const n = Number(v); return isFinite(n) ? n : (d || 0); }
+    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+    /* Hard caps so a runaway block stack (clone/every/particles in a loop,
+       a giant tile map, handlers registered per frame) degrades instead of
+       freezing a modest phone. */
+    const MAX_STAGE = 2048, MAX_SPRITES = 600, MAX_PARTICLES = 300, MAX_HANDLERS = 200;
     function safe(fn, a, b) {
       try { const r = fn(a, b); if (r && typeof r.catch === 'function') r.catch(report); } catch (e) { report(e); }
     }
@@ -37,7 +42,8 @@
 
     /* ---------- Stage ---------- */
     G.stage = function (id, w, h, bg) {
-      view.w = Math.max(64, num(w, 360)); view.h = Math.max(64, num(h, 640));
+      view.w = clamp(Math.round(num(w, 360)), 64, MAX_STAGE);
+      view.h = clamp(Math.round(num(h, 640)), 64, MAX_STAGE);
       world.w = view.w; world.h = view.h;
       if (bg) world.bg = bg;
       const found = id ? document.getElementById(id) : null;
@@ -87,12 +93,15 @@
         say: '', sayUntil: 0, dead: false, born: G.time
       }, spec || {});
       s.name = name;
+      s.w = clamp(num(s.w, 32), 0, MAX_STAGE); s.h = clamp(num(s.h, 32), 0, MAX_STAGE);
+      s.scale = clamp(num(s.scale, 1), -10, 10);
       return s;
     }
     G.add = function (name, spec) {
       if (!canvas && typeof document !== 'undefined' && document.body) G.stage('game', view.w, view.h);
-      name = String(name || ('sprite' + (++seq)));
+      name = String(name || ('sprite' + (++seq))).slice(0, 80);
       const old = sprites.get(name);
+      if (!old && sprites.size >= MAX_SPRITES) return make(name, spec); /* cap: detached, not stored */
       const s = make(name, spec);
       if (old) s.scene = old.scene;
       sprites.set(name, s);
@@ -100,7 +109,7 @@
     };
     G.clone = function (target, x, y) {
       const src = refs(target)[0];
-      if (!src) return null;
+      if (!src || sprites.size >= MAX_SPRITES) return null;
       const name = src.name.split('#')[0] + '#' + (++seq);
       const c = Object.assign({}, src, { name: name, scene: world.scene, born: G.time, dead: false, onGround: false });
       if (x !== undefined && x !== '' && x !== null) c.x = num(x, src.x);
@@ -136,7 +145,9 @@
     G.count = function (target) { return refs(target).length; };
     G.set = function (target, prop, value) {
       refs(target).forEach(function (s) {
-        if (typeof s[prop] === 'number') s[prop] = num(value, s[prop]);
+        if (prop === 'w' || prop === 'h') s[prop] = clamp(num(value, s[prop]), 0, MAX_STAGE);
+        else if (prop === 'scale') s[prop] = clamp(num(value, s.scale), -10, 10);
+        else if (typeof s[prop] === 'number') s[prop] = num(value, s[prop]);
         else if (typeof s[prop] === 'boolean') s[prop] = value === true || value === 'true' || value === 1 || value === '1';
         else s[prop] = value;
       });
@@ -161,9 +172,15 @@
       G.moveToward(target, o ? o.x : pointer.x, o ? o.y : pointer.y, speed);
     };
     /* Arrow keys / WASD / on-screen pad set the velocity every frame. */
+    const keyMoves = new Map();
     G.keyMove = function (target, speed, mode) {
+      const key = String(target) + '|' + String(mode || '');
+      const existing = keyMoves.get(key);
+      if (existing) { existing.speed = speed; return; }
+      const entry = { speed: speed };
+      keyMoves.set(key, entry);
       G.onFrame(function () {
-        const sp = num(speed, 4);
+        const sp = num(entry.speed, 4);
         refs(target).forEach(function (s) {
           const dx = (isDown('right') ? 1 : 0) - (isDown('left') ? 1 : 0);
           const dy = (isDown('down') ? 1 : 0) - (isDown('up') ? 1 : 0);
@@ -173,12 +190,17 @@
         });
       });
     };
+    const platformers = new Map();
     G.platformer = function (target, speed, jump) {
       if (!world.gravity) world.gravity = 0.6;
       refs(target).forEach(function (s) { s.body = true; if (s.edge === 'none') s.edge = 'stop'; });
       G.keyMove(target, speed, 'horizontal');
+      const existing = platformers.get(String(target));
+      if (existing) { existing.jump = jump; return; }
+      const entry = { jump: jump };
+      platformers.set(String(target), entry);
       const hop = function () {
-        refs(target).forEach(function (s) { if (s.onGround) { s.vy = -Math.abs(num(jump, 12)); G.sfx('jump'); } });
+        refs(target).forEach(function (s) { if (s.onGround) { s.vy = -Math.abs(num(entry.jump, 12)); G.sfx('jump'); } });
       };
       G.onKey('up', hop);
       G.onKey('action', hop);
@@ -230,7 +252,8 @@
       const chunks = text.split(/\n\s*\n|\|/).map(function (c) {
         return c.split(/\n|\//).map(function (r) { return r.trim(); }).filter(Boolean);
       }).filter(function (rows) { return rows.length; });
-      return chunks.map(function (rows) {
+      return chunks.slice(0, 16).map(function (rows0) {
+        const rows = rows0.slice(0, 256).map(function (r) { return r.slice(0, 256); });
         const w = Math.max.apply(null, rows.map(function (r) { return r.length; }));
         const c = document.createElement('canvas');
         c.width = w; c.height = rows.length;
@@ -249,10 +272,10 @@
     G.pixels = function (name, rows, scale) {
       const frames = pixelFrames(rows);
       if (!frames.length) return null;
-      const k = Math.max(1, num(scale, 4));
+      const k = clamp(num(scale, 4), 1, 64);
       const s = sprites.get(name) || G.add(name, {});
       s.shape = 'pixels'; s.frames = frames; s.frame = 0;
-      s.w = frames[0].width * k; s.h = frames[0].height * k;
+      s.w = clamp(frames[0].width * k, 0, MAX_STAGE); s.h = clamp(frames[0].height * k, 0, MAX_STAGE);
       G.pixelArt(true);
       return s;
     };
@@ -260,13 +283,13 @@
       const s = sprites.get(name) || G.add(name, {});
       const img = new Image();
       img.onload = function () {
-        if (!num(w)) s.w = img.naturalWidth;
-        if (!num(h)) s.h = num(w) ? img.naturalHeight * num(w) / img.naturalWidth : img.naturalHeight;
+        if (!num(w)) s.w = clamp(img.naturalWidth || 32, 0, MAX_STAGE);
+        if (!num(h)) s.h = clamp(num(w) && img.naturalWidth ? img.naturalHeight * num(w) / img.naturalWidth : (img.naturalHeight || 32), 0, MAX_STAGE);
       };
       img.src = String(src);
       s.shape = 'image'; s.frames = [img]; s.frame = 0;
-      if (num(w)) s.w = num(w);
-      if (num(h)) s.h = num(h);
+      if (num(w)) s.w = clamp(num(w), 0, MAX_STAGE);
+      if (num(h)) s.h = clamp(num(h), 0, MAX_STAGE);
       return s;
     };
 
@@ -281,8 +304,9 @@
       'G': { tag: 'goal', shape: 'emoji', text: '🚩' }
     };
     G.map = function (rows, size) {
-      const k = Math.max(4, num(size, 32));
-      const lines = String(rows || '').replace(/\r/g, '').split(/\n|\//).filter(function (r) { return r.length; });
+      const k = clamp(num(size, 32), 4, 256);
+      const lines = String(rows || '').replace(/\r/g, '').split(/\n|\//).filter(function (r) { return r.length; })
+        .slice(0, 400).map(function (r) { return r.slice(0, 400); });
       let n = 0, cols = 0;
       lines.forEach(function (row, y) {
         cols = Math.max(cols, row.length);
@@ -304,18 +328,18 @@
           });
         }
       });
-      world.w = Math.max(view.w, cols * k);
-      world.h = Math.max(view.h, lines.length * k);
+      world.w = clamp(Math.max(view.w, cols * k), view.w, 20000);
+      world.h = clamp(Math.max(view.h, lines.length * k), view.h, 20000);
       return n;
     };
 
     /* ---------- Events ---------- */
-    G.onFrame = function (fn) { on.frame.push(fn); };
-    G.onKey = function (key, fn) { on.key.push({ key: String(key), fn: fn }); };
-    G.onTap = function (target, fn) { on.tap.push({ target: String(target || ''), fn: fn }); };
-    G.onHit = function (a, b, fn) { on.hit.push({ a: String(a), b: String(b), fn: fn, now: new Set() }); };
-    G.onScene = function (name, fn) { (on.scene[name] = on.scene[name] || []).push(fn); };
-    G.every = function (seconds, fn) { on.every.push({ every: Math.max(0.05, num(seconds, 1)), next: G.time + Math.max(0.05, num(seconds, 1)), fn: fn }); };
+    G.onFrame = function (fn) { if (on.frame.length < MAX_HANDLERS) on.frame.push(fn); };
+    G.onKey = function (key, fn) { if (on.key.length < MAX_HANDLERS) on.key.push({ key: String(key), fn: fn }); };
+    G.onTap = function (target, fn) { if (on.tap.length < MAX_HANDLERS) on.tap.push({ target: String(target || ''), fn: fn }); };
+    G.onHit = function (a, b, fn) { if (on.hit.length < MAX_HANDLERS) on.hit.push({ a: String(a), b: String(b), fn: fn, now: new Set() }); };
+    G.onScene = function (name, fn) { const list = (on.scene[name] = on.scene[name] || []); if (list.length < MAX_HANDLERS) list.push(fn); };
+    G.every = function (seconds, fn) { if (on.every.length < MAX_HANDLERS) on.every.push({ every: Math.max(0.05, num(seconds, 1)), next: G.time + Math.max(0.05, num(seconds, 1)), fn: fn }); };
     G.scene = function (name) {
       world.scene = String(name || '');
       sprites.forEach(function (s) { if (s.scene && s.scene !== world.scene) sprites.delete(s.name); });
@@ -647,7 +671,14 @@
       }
       if (cam.shake > 0) ctx.translate((Math.random() - 0.5) * cam.power, (Math.random() - 0.5) * cam.power);
       const list = [];
-      sprites.forEach(function (s) { if (!s.dead && s.visible && inScene(s)) list.push(s); });
+      sprites.forEach(function (s) {
+        if (s.dead || !s.visible || !inScene(s)) return;
+        if (!s.fixed) { /* cull off-camera sprites (margin covers say bubbles) */
+          const r = Math.max(Math.abs(s.w * s.scale), Math.abs(s.h * s.scale)) / 2 + 48;
+          if (s.x + r < cam.x || s.x - r > cam.x + view.w || s.y + r < cam.y || s.y - r > cam.y + view.h) return;
+        }
+        list.push(s);
+      });
       list.sort(function (a, b) { return (a.fixed - b.fixed) || (a.layer - b.layer) || (b.z - a.z); });
       list.forEach(drawSprite);
       particles.forEach(function (p) {
@@ -685,7 +716,8 @@
     G.shake = function (seconds, power) { cam.shake = num(seconds, 0.3); cam.power = num(power, 8); };
     G.burst = function (target, color, count) {
       const s = refs(target)[0];
-      const x = s ? s.x : pointer.x, y = s ? s.y : pointer.y, n = Math.min(120, num(count, 16));
+      const x = s ? s.x : pointer.x, y = s ? s.y : pointer.y;
+      const n = Math.max(0, Math.min(120, num(count, 16), MAX_PARTICLES - particles.length));
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 4;
         particles.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1, life: 0.4 + Math.random() * 0.5, size: 3 + Math.random() * 3, color: color || (s && s.color) || '#fde047' });
@@ -756,6 +788,7 @@
     /* ---------- Live multiplayer (webxdc realtime channel) ---------- */
     let rt = null;
     const peers = {};
+    const sharedTargets = new Set();
     G.share = function (target) {
       const wx = window.webxdc;
       if (!wx || typeof wx.joinRealtimeChannel !== 'function') return false;
@@ -765,10 +798,13 @@
           let m;
           try { m = JSON.parse(new TextDecoder().decode(data)); } catch (e) { return; }
           if (!m || typeof m.n !== 'string' || typeof m.id !== 'string') return;
-          const name = m.n + '@' + m.id.slice(0, 12);
+          const name = m.n.slice(0, 40) + '@' + m.id.slice(0, 12);
           let s = sprites.get(name);
           if (!s) s = G.add(name, { tag: 'remote', scene: '' });
-          ['x', 'y', 'w', 'h', 'angle', 'scale', 'alpha'].forEach(function (k) { if (typeof m[k] === 'number' && isFinite(m[k])) s[k] = m[k]; });
+          ['x', 'y', 'angle'].forEach(function (k) { if (typeof m[k] === 'number' && isFinite(m[k])) s[k] = clamp(m[k], -20000, 20000); });
+          ['w', 'h'].forEach(function (k) { if (typeof m[k] === 'number' && isFinite(m[k])) s[k] = clamp(m[k], 0, MAX_STAGE); });
+          if (typeof m.scale === 'number' && isFinite(m.scale)) s.scale = clamp(m.scale, -10, 10);
+          if (typeof m.alpha === 'number' && isFinite(m.alpha)) s.alpha = clamp(m.alpha, 0, 1);
           if (typeof m.color === 'string' && m.color.length < 30) s.color = m.color;
           if (typeof m.shape === 'string' && /^(rect|circle|emoji|text)$/.test(m.shape)) s.shape = m.shape;
           if (typeof m.text === 'string') s.text = m.text.slice(0, 40);
@@ -780,6 +816,8 @@
           Object.keys(peers).forEach(function (k) { if (G.time - peers[k] > 5) { G.remove(k); delete peers[k]; } });
         });
       }
+      if (sharedTargets.has(String(target))) return true; /* one emitter per target */
+      sharedTargets.add(String(target));
       const me = wx.selfAddr || 'me', who = wx.selfName || '';
       let lastSent = 0, lastMsg = '';
       G.onFrame(function () {

@@ -140,16 +140,16 @@
     S.dirty = !!init.dirty;
     S.exportScale = init.exportScale || 8;
 
-    const canvas = h('canvas', { class: 'px-canvas', width: S.doc.w, height: S.doc.h });
+    const canvas = h('canvas', { class: 'px-canvas', width: S.doc.w, height: S.doc.h, role: 'img', 'aria-label': t('px_canvas') });
     const board = h('div', { class: 'px-board checker' }, canvas);
-    const grid = h('canvas', { class: 'px-grid' });
+    const grid = h('canvas', { class: 'px-grid', 'aria-hidden': 'true' });
     const zoomLabel = h('span', { class: 'px-zoom' });
     const playBtn = ui.iconButton('play', t('px_play'), () => togglePlay(), { class: 'px-float-btn' });
     const floats = h('div', { class: 'px-floats' },
       ui.iconButton('fit', t('px_fit'), () => { fit(); }, { class: 'px-float-btn' }),
       ui.iconButton('grid', t('px_grid'), () => { S.grid = !S.grid; CS.settings.set('pixelGrid', S.grid); drawGrid(); updateFloats(); }, { class: 'px-float-btn px-grid-btn' }),
       playBtn, zoomLabel);
-    const shadow = h('canvas', { class: 'px-shadow' });
+    const shadow = h('canvas', { class: 'px-shadow', 'aria-hidden': 'true' });
     const stage = h('div', { class: 'px-stage', tabindex: '0' }, shadow, board, grid, floats);
     const ctx = canvas.getContext('2d');
     const swatch = h('button', { type: 'button', class: 'px-current checker', title: t('px_color'), onclick: () => CS.pixelSheets.color(E) }, h('span'));

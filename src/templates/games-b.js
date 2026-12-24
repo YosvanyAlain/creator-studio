@@ -45,7 +45,7 @@
 .pad.done { background: var(--accent); }` + boardCss),
         'app.js': String.raw`${X('/* Reflejos: idle → wait → go → done. El tiempo se mide con performance.now(). */', '/* Reflexes: idle → wait → go → done. Time is measured with performance.now(). */')}
 const TX = ${kit.js(TX)};
-${kit.helpers(l, ['$', 'me', 'avatar'])}
+${kit.helpers(l, ['$', 'me', 'avatar', 'onUpdate'])}
 
 let state = 'idle', timer = null, t0 = 0;
 const mine = [];
@@ -82,8 +82,7 @@ function render() {
     : '<li class="muted">' + TX.none + '</li>';
 }
 
-window.webxdc.setUpdateListener((update) => {
-  const p = update.payload;
+onUpdate((p) => {
   if (!best[p.addr] || p.ms < best[p.addr].ms) best[p.addr] = p;
   render();
 });
@@ -148,7 +147,7 @@ render();
         'app.js': String.raw`${X('/* Memoria: dos cartas abiertas se comparan; si coinciden se quedan boca arriba. */', '/* Memory: two open cards are compared; matching pairs stay face up. */')}
 const TX = ${kit.js(TX)};
 const ICONS = ${kit.js((sets[v.theme] || sets.animals).slice(0, pairs))};
-${kit.helpers(l, ['$', 'me', 'avatar'])}
+${kit.helpers(l, ['$', 'me', 'avatar', 'onUpdate'])}
 
 let cards, open, moves, found, started, clock;
 const best = {};
@@ -218,8 +217,8 @@ function render() {
 
 $('restart').onclick = start;
 $('again').onclick = start;
-window.webxdc.setUpdateListener((update) => {
-  const p = update.payload, prev = best[p.addr];
+onUpdate((p) => {
+  const prev = best[p.addr];
   if (!prev || p.moves < prev.moves || (p.moves === prev.moves && p.secs < prev.secs)) best[p.addr] = p;
   render();
 });

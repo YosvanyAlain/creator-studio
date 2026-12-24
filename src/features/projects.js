@@ -8,6 +8,10 @@
   const LOOK_ICONS = ['cube', 'gamepad', 'sprite', 'chat', 'poll', 'checkSquare', 'note', 'list', 'trophy', 'timer', 'dice', 'music', 'brush', 'calendar', 'map', 'heart', 'star', 'rocket', 'bolt', 'gift', 'users', 'globe', 'camera', 'bulb'];
 
   const state = { query: '', sort: 'recent', filter: 'all' };
+  /* Accent-insensitive search: "album" finds "Álbum". */
+  const fold = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  /* Async menu actions report failures instead of rejecting silently. */
+  const guard = async (fn) => { try { await fn(); } catch (error) { ui.toast(C().errorText(error), 'error'); } };
 
   function sortList(list) {
     const out = list.slice();
@@ -35,7 +39,7 @@
       title: t('proj_look'), subtitle: t('proj_look_sub'),
       body: [preview, h('div', { class: 'field-label' }, t('color')), tints, h('div', { class: 'field-label' }, t('icon')), icons],
       actions: [ui.button({ label: t('cancel'), variant: 'ghost', onClick: () => sheet.close() }),
-        ui.button({ label: t('save'), variant: 'primary', onClick: async () => { await CS.projects.update(p.id, { look }); sheet.close(); if (onDone) onDone(look); else router.refresh(); } })]
+        ui.button({ label: t('save'), variant: 'primary', onClick: () => guard(async () => { await CS.projects.update(p.id, { look }); sheet.close(); if (onDone) onDone(look); else router.refresh(); }) })]
     });
   }
 
@@ -54,36 +58,38 @@
         { icon: 'edit', label: t('open'), onClick: () => C().openProject(p.id) },
         { icon: 'play', label: t('ws_test'), onClick: () => C().openProject(p.id, 'test') },
         '-',
-        { icon: 'type', label: t('rename'), onClick: async () => {
+        { icon: 'type', label: t('rename'), onClick: () => guard(async () => {
           const name = await C().askName({ title: t('rename'), value: p.name });
           if (name && name.trim()) { await CS.projects.update(p.id, { name }); router.refresh(); }
-        } },
+        }) },
         { icon: 'palette', label: t('proj_look'), onClick: () => lookSheet(p) },
-        { icon: 'star', label: p.starred ? t('proj_unstar') : t('proj_star'), onClick: async () => { await CS.projects.update(p.id, { starred: !p.starred }); router.refresh(); } },
-        { icon: 'copy', label: t('duplicate'), onClick: async () => { await CS.projects.duplicate(p.id); ui.toast(t('proj_duplicated'), 'ok'); router.refresh(); } },
+        { icon: 'star', label: p.starred ? t('proj_unstar') : t('proj_star'), onClick: () => guard(async () => { await CS.projects.update(p.id, { starred: !p.starred }); router.refresh(); }) },
+        { icon: 'copy', label: t('duplicate'), onClick: () => guard(async () => { await CS.projects.duplicate(p.id); ui.toast(t('proj_duplicated'), 'ok'); router.refresh(); }) },
         { icon: 'history', label: t('history'), onClick: () => router.go('history', { id: p.id }) },
         '-',
         { icon: 'xdc', label: t('exp_download'), onClick: () => exportProject(p, false) },
         { icon: 'share', label: t('exp_share'), onClick: () => exportProject(p, true) },
         '-',
-        { icon: 'trash', label: t('delete'), danger: true, onClick: async () => {
+        { icon: 'trash', label: t('delete'), danger: true, onClick: () => guard(async () => {
           const ok = await ui.confirm({ title: t('proj_delete_q', { name: p.name }), message: t('proj_delete_body'), okLabel: t('delete'), danger: true });
           if (ok) { await CS.projects.remove(p.id); ui.toast(t('proj_deleted'), 'ok'); router.refresh(); }
-        } }
+        }) }
       ]
     });
   }
 
   function projectCard(p) {
     if (p.broken) {
-      return ui.card({ icon: 'alert', tint: 'red', title: p.name, sub: C().errorText({ code: p.broken }), trailing: ui.iconButton('trash', t('delete'), async (e) => {
+      return ui.card({ icon: 'alert', tint: 'red', title: p.name, sub: C().errorText({ code: p.broken }), trailing: ui.iconButton('trash', t('delete'), (e) => {
         e.stopPropagation();
-        if (await ui.confirm({ title: t('proj_delete_q', { name: p.name }), okLabel: t('delete'), danger: true })) { await CS.projects.remove(p.id); router.refresh(); }
+        guard(async () => {
+          if (await ui.confirm({ title: t('proj_delete_q', { name: p.name }), okLabel: t('delete'), danger: true })) { await CS.projects.remove(p.id); router.refresh(); }
+        });
       }) });
     }
     const more = ui.iconButton('moreV', t('more'), (e) => { e.stopPropagation(); projectMenu(p); });
     return h('div', { class: 'card card-click project-card', role: 'button', tabindex: '0', onclick: () => C().openProject(p.id),
-      onkeydown: (e) => { if (e.key === 'Enter') C().openProject(p.id); } },
+      onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); C().openProject(p.id); } } },
     C().avatar(p, 'lg'),
     h('div', { class: 'card-main' },
       h('div', { class: 'card-title' }, p.starred ? h('span', { class: 'star-mark' }, icon('star')) : null, p.name),
@@ -102,8 +108,8 @@
     }
     const results = h('div', { class: 'stack' });
     const draw = () => {
-      const q = state.query.trim().toLowerCase();
-      let list = all.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.tags || []).some((tag) => tag.toLowerCase().includes(q)));
+      const q = fold(state.query.trim());
+      let list = all.filter((p) => !q || fold(p.name).includes(q) || (p.tags || []).some((tag) => fold(tag).includes(q)));
       if (state.filter === 'starred') list = list.filter((p) => p.starred);
       if (state.filter === 'blocks') list = list.filter((p) => p.blocks && p.blocks.model);
       list = sortList(list);

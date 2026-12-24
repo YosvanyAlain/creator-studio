@@ -54,7 +54,7 @@
 const TX = ${kit.js(TX)};
 const SYM = ${kit.js(sym)};
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
-${kit.helpers(l, ['$', 'me', 'avatar'])}
+${kit.helpers(l, ['$', 'me', 'avatar', 'onUpdate'])}
 
 let seats = [];
 let scores = [0, 0];
@@ -132,7 +132,7 @@ function move(cell) {
 $('join').onclick = () => window.webxdc.sendUpdate({ payload: { type: 'join', addr: me.addr, name: me.name }, info: me.name + TX.joined }, '');
 $('again').onclick = () => window.webxdc.sendUpdate({ payload: { type: 'round', round: round + 1 } }, '');
 
-window.webxdc.setUpdateListener((update) => { apply(update.payload); render(); });
+onUpdate((p) => { apply(p); render(); });
 render();
 `
       };
@@ -190,7 +190,7 @@ const TX = ${kit.js(TX)};
 const SIZE = 20;
 const TICK = ${tick};
 const FOOD = ${kit.js(v.food)};
-${kit.helpers(l, ['$', 'me', 'avatar'])}
+${kit.helpers(l, ['$', 'me', 'avatar', 'onUpdate'])}
 
 const canvas = $('board');
 const ctx = canvas.getContext('2d');
@@ -286,8 +286,7 @@ function renderBest() {
     : '<li class="muted">' + TX.none + '</li>';
 }
 
-window.webxdc.setUpdateListener((update) => {
-  const p = update.payload;
+onUpdate((p) => {
   if (!best[p.addr] || p.score > best[p.addr].score) best[p.addr] = p;
   renderBest();
 });

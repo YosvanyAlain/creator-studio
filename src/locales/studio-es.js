@@ -41,7 +41,7 @@ CS.i18n.add('es', {
   px_new: 'Nuevo dibujo', px_new_sub: 'Tamaño máximo: {n}×{n} píxeles.', px_width: 'Ancho', px_height: 'Alto', px_create: 'Crear',
   px_open: 'Abrir imagen', px_open_sub: 'De tus apps o del dispositivo', px_open_failed: 'No se pudo abrir esa imagen.',
   px_reduced: 'La imagen era grande y se redujo a {n} px.', px_draft_restored: 'Recuperamos los cambios que no habías guardado.',
-  px_canvas_size: 'Tamaño del lienzo', px_mode_canvas: 'Recortar o ampliar', px_mode_scale: 'Escalar dibujo', px_anchor: 'Punto de anclaje',
+  px_canvas: 'Lienzo de píxeles', px_canvas_size: 'Tamaño del lienzo', px_mode_canvas: 'Recortar o ampliar', px_mode_scale: 'Escalar dibujo', px_anchor: 'Punto de anclaje',
   px_flip_h: 'Voltear horizontal', px_flip_v: 'Voltear vertical', px_rotate: 'Girar 90°', px_clear_layer: 'Borrar la capa',
   px_discard_q: '¿Descartar los cambios?', px_discard_body: 'Hay cambios sin guardar en este dibujo.', px_discard: 'Descartar',
 
@@ -50,7 +50,7 @@ CS.i18n.add('es', {
   im_brightness: 'Brillo', im_contrast: 'Contraste', im_saturation: 'Saturación', im_warmth: 'Calidez', im_fade: 'Desvanecer', im_blur: 'Desenfoque', im_vignette: 'Viñeta',
   im_f_none: 'Original', im_f_vivid: 'Vívido', im_f_warm: 'Cálido', im_f_cool: 'Frío', im_f_mono: 'B/N', im_f_noir: 'Noir', im_f_sepia: 'Sepia',
   im_f_fade: 'Suave', im_f_dream: 'Sueño', im_f_retro: 'Retro', im_f_pixel: 'Píxel', im_f_comic: 'Cómic',
-  im_compare: 'Mantén pulsado para ver el original', im_free: 'Libre', im_crop_apply: 'Recortar',
+  im_canvas: 'Vista previa de la foto', im_compare: 'Mantén pulsado para ver el original', im_free: 'Libre', im_crop_apply: 'Recortar',
   im_rot_left: 'Girar a la izquierda', im_rot_right: 'Girar a la derecha', im_flip_h: 'Voltear horizontal', im_flip_v: 'Voltear vertical',
   im_lock: 'Mantener proporción', im_resized: 'Nuevo tamaño: {w}×{h}', im_reduced: 'La imagen era muy grande y se redujo a {n} px.',
   im_format_hint: 'PNG conserva la transparencia. JPG ocupa menos y es mejor para fotos.',
@@ -61,7 +61,7 @@ CS.i18n.add('es', {
 
   /* Sound lab */
   au_tab_effects: 'Efectos', au_tab_music: 'Música', au_tab_record: 'Grabar', au_tab_edit: 'Editar',
-  au_empty: 'Aún no hay sonido', au_selection: 'Selección: {s}', au_clear_sel: 'Quitar selección',
+  au_wave: 'Onda del sonido', au_empty: 'Aún no hay sonido', au_selection: 'Selección: {s}', au_clear_sel: 'Quitar selección',
   au_fx_pick: 'Elige un efecto para empezar', au_fx_presets: 'Efectos', au_fx_tune: 'Ajuste fino', au_surprise: 'Sorpréndeme',
   au_p_f0: 'Tono inicial', au_p_f1: 'Tono final', au_p_dur: 'Duración', au_p_noise: 'Ruido', au_p_vibrato: 'Vibrato', au_p_duty: 'Pulso', au_p_vol: 'Volumen',
   au_w_square: 'Cuadrada', au_w_triangle: 'Triangular', au_w_sine: 'Suave', au_w_sawtooth: 'Sierra', au_w_noise: 'Ruido',
@@ -74,7 +74,7 @@ CS.i18n.add('es', {
   au_music_hint: 'Elige una nota en el teclado y toca las casillas. En la batería, cada toque cambia entre bombo, caja, platillo y vacío.',
   au_rec_ready: 'Pulsa el botón para grabar (máximo 60 segundos).', au_rec_on: 'Grabando… pulsa otra vez para terminar.',
   au_rec_done: 'Grabación lista', au_rec_failed: 'No se pudo procesar la grabación.', au_rec_denied: 'No hay permiso para usar el micrófono.',
-  au_rec_unsupported: 'Este dispositivo no permite grabar desde la app.', au_rec_start: 'Grabar',
+  au_rec_unsupported: 'Este dispositivo no permite grabar desde la app.', au_rec_start: 'Grabar', au_rec_stop: 'Detener la grabación',
   au_rec_hint: 'Después de grabar, ve a Editar para recortar, quitar silencios o cambiar la velocidad.',
   au_edit_empty: 'Nada que editar todavía', au_edit_empty_body: 'Crea un efecto, compón música, graba tu voz o abre un sonido.',
   au_sel_hint: 'Arrastra sobre la onda para seleccionar una parte. Sin selección, los cambios afectan a todo el sonido.',

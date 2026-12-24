@@ -18,13 +18,13 @@
 .btn-tonal:hover:not(:disabled) { background: var(--accent-soft); filter: brightness(.97); }
 .btn-ghost { background: transparent; color: var(--text-2); }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
-.btn-danger { background: var(--bad); color: #fff; }
-.btn-sm { min-height: 36px; padding: 0 14px; font-size: 13.5px; }
+.btn-danger { background: var(--bad); color: var(--bad-ink); box-shadow: 0 6px 16px -6px rgba(194, 37, 92, .55); }
+.btn-sm { min-height: 40px; padding: 0 14px; font-size: 13.5px; }
 .btn-sm .ic { width: 18px; height: 18px; }
 .btn-lg { min-height: 52px; padding: 0 24px; font-size: 15.5px; }
 .btn-block { width: 100%; }
 .btn-icon-only { width: 44px; padding: 0; border-radius: 50%; }
-.btn-icon-only.btn-sm { width: 36px; }
+.btn-icon-only.btn-sm { width: 40px; }
 .btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .btn-row.end { justify-content: flex-end; }
 
@@ -58,7 +58,7 @@
 .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 4px; }
 .chips::-webkit-scrollbar { display: none; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; }
-.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line-strong);
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line-strong);
   background: var(--surface); color: var(--text-2); font-size: 13.5px; font-weight: 580; white-space: nowrap; flex: none; transition: all .15s; }
 .chip .ic { width: 17px; height: 17px; }
 .chip-active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
@@ -138,7 +138,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 /* ---------- Segmented ---------- */
 .segmented { display: flex; gap: 2px; padding: 3px; border-radius: 99px; background: var(--surface-2); overflow-x: auto; scrollbar-width: none; }
 .segmented::-webkit-scrollbar { display: none; }
-.seg { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0;
+.seg { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 0 12px; border: 0;
   border-radius: 99px; background: transparent; color: var(--text-2); font-weight: 600; font-size: 13.5px; white-space: nowrap; transition: all .18s; }
 .seg .ic { width: 18px; height: 18px; }
 .seg-on { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }

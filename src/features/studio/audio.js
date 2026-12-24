@@ -21,7 +21,7 @@
       clip: init.clip || new Float32Array(0), sel: null, tab: init.tab || 'effects', undo: [], redo: [], link: init.link || null,
       name: init.name || 'sound', dirty: false, source: init.source || null, bit8: false, playhead: -1
     };
-    const wave = h('canvas', { class: 'au-wave' });
+    const wave = h('canvas', { class: 'au-wave', role: 'img', 'aria-label': t('au_wave') });
     const timeLabel = h('span', { class: 'au-time' });
     const selLabel = h('span', { class: 'au-sel' });
     const playBtn = h('button', { type: 'button', class: 'au-play', 'aria-label': t('px_play'), onclick: () => togglePlay() }, icon('play'));
@@ -212,7 +212,10 @@
 
     /* ----- record ----- */
     let rec = null;
+    let alive = true;
+    let recToken = 0;
     function stopRecording(keep) {
+      recToken++;
       if (!rec) return;
       const r = rec;
       rec = null;
@@ -225,10 +228,12 @@
       const supported = navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder;
       const status = h('div', { class: 'au-rec-status' }, supported ? t('au_rec_ready') : t('au_rec_unsupported'));
       const timer = h('div', { class: 'au-rec-time' }, '0:00');
-      const btn = h('button', { type: 'button', class: 'au-rec-btn', disabled: !supported, 'aria-label': t('au_rec_start'), onclick: async () => {
+      const btn = h('button', { type: 'button', class: 'au-rec-btn', disabled: !supported, 'aria-label': t('au_rec_start'), 'aria-pressed': 'false', onclick: async () => {
         if (rec) { stopRecording(true); return; }
+        const token = ++recToken;
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          if (!alive || token !== recToken) { stream.getTracks().forEach((tr) => tr.stop()); return; }
           const mr = new MediaRecorder(stream);
           const chunks = [];
           const started = Date.now();
@@ -237,11 +242,14 @@
           mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
           mr.onstop = async () => {
             btn.classList.remove('on');
-            if (!mine.keep) return;
+            btn.setAttribute('aria-label', t('au_rec_start'));
+            btn.setAttribute('aria-pressed', 'false');
+            if (!mine.keep || !alive) return;
             status.textContent = t('st_loading');
             try {
               const bytes = new Uint8Array(await new Blob(chunks, { type: mr.mimeType }).arrayBuffer());
               const clip = await A.decode(bytes);
+              if (!alive) return;
               setClip(A.trimSilence(clip, 0.01), { source: null });
               S.name = 'recording';
               status.textContent = t('au_rec_done');
@@ -250,9 +258,11 @@
           };
           mr.start(250);
           btn.classList.add('on');
+          btn.setAttribute('aria-label', t('au_rec_stop'));
+          btn.setAttribute('aria-pressed', 'true');
           status.textContent = t('au_rec_on');
         } catch (error) {
-          status.textContent = t('au_rec_denied');
+          if (alive && token === recToken) status.textContent = t('au_rec_denied');
         }
       } }, h('span', { class: 'au-rec-dot' }));
       return h('div', { class: 'au-rec' }, btn, timer, status, h('p', { class: 'px-hint' }, t('au_rec_hint')));
@@ -323,7 +333,7 @@
     E = {
       S, setClip, play, drawWave, updateChrome, save,
       setName(n) { if (!S.link) { S.name = n; updateChrome(); } },
-      destroy() { ro.disconnect(); stopRecording(); A.stop(); },
+      destroy() { alive = false; ro.disconnect(); stopRecording(); A.stop(); },
       get dirty() { return S.dirty; }
     };
     drawTabs();

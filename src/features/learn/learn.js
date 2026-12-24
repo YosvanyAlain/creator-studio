@@ -30,17 +30,29 @@
   }
 
   /* ---------- Progress ---------- */
-  function blank() { return { v: 1, done: {}, xp: 0, days: [], last: null, perfect: 0, tries: 0, seen: {} }; }
+  /* prog: in-progress lesson sessions, keyed by lesson id:
+     { idx (step to resume at), max (furthest step seen), right, asked,
+       ans: { stepIndex: 0|1 } first counted attempt per scored step, at }.
+     Added inside the v1 state: old saves simply have no prog, and older
+     builds ignore the extra field, so done/xp survive either way. */
+  function blank() { return { v: 1, done: {}, xp: 0, days: [], last: null, perfect: 0, tries: 0, seen: {}, prog: {} }; }
+  const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   let state = load();
   function load() {
     try {
       const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-      return raw && raw.v === 1 ? Object.assign(blank(), raw) : blank();
+      if (!raw || raw.v !== 1) return blank();
+      const s = Object.assign(blank(), raw);
+      if (!plain(s.done)) s.done = {};
+      if (!plain(s.seen)) s.seen = {};
+      if (!plain(s.prog)) s.prog = {};
+      if (!Array.isArray(s.days)) s.days = [];
+      return s;
     } catch (error) { return blank(); }
   }
   function persist() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (error) { /* storage full: progress stays in memory */ }
-    CS.bus.emit('learn-progress', stats());
+    if (CS.bus) CS.bus.emit('learn-progress', stats());
   }
 
   const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
@@ -90,6 +102,68 @@
   }
   const view = (l) => ({ id: l.id, title: L(l.title), track: l.track, lesson: l });
 
+  /* ---------- In-progress sessions (resume) ---------- */
+  const scoredStep = (s) => s && s.t !== 'read' && s.t !== 'try';
+  const clampStep = (n, total) => Math.max(0, Math.min(total - 1, Math.floor(Number(n)) || 0));
+
+  /* Normalizes a stored/proposed session against the real lesson, or null
+     when there is nothing worth resuming (never left step 1, nothing asked).
+     right/asked are always recomputed from ans, so a tampered or stale
+     counter can never inflate the score. */
+  function cleanProg(lesson, raw) {
+    if (!lesson || !plain(raw) || !lesson.steps.length) return null;
+    const total = lesson.steps.length;
+    const idx = clampStep(raw.idx, total);
+    const max = Math.max(idx, clampStep(raw.max, total));
+    const ans = {};
+    if (plain(raw.ans)) {
+      for (const key of Object.keys(raw.ans)) {
+        const i = Number(key);
+        if (Number.isInteger(i) && i >= 0 && i < total && scoredStep(lesson.steps[i])) ans[i] = raw.ans[key] ? 1 : 0;
+      }
+    }
+    const asked = Object.keys(ans).length;
+    const right = Object.values(ans).reduce((a, b) => a + b, 0);
+    if (max === 0 && asked === 0) return null;
+    return { idx, max, right, asked, ans, at: Number(raw.at) || 0 };
+  }
+
+  function progress(id) {
+    const lesson = lessons.get(id);
+    const p = lesson ? cleanProg(lesson, state.prog[id]) : null;
+    if (!p && state.prog[id]) delete state.prog[id]; /* stale/corrupt entry: drop quietly */
+    return p;
+  }
+
+  /* Saves (or, when meaningless, clears) one lesson's session. Only that
+     lesson's entry is touched; done/xp and other lessons are untouched. */
+  function saveProgress(id, raw) {
+    const lesson = lessons.get(id);
+    if (!lesson) return null;
+    const p = cleanProg(lesson, Object.assign({}, raw, { at: Date.now() }));
+    delete state.prog[id]; /* re-insert at the end: most recently touched */
+    if (p) state.prog[id] = p;
+    persist();
+    return p;
+  }
+
+  function clearProgress(id) {
+    if (!state.prog[id]) return false;
+    delete state.prog[id];
+    persist();
+    return true;
+  }
+
+  /* The lesson to resume first: the most recently touched session. */
+  function inProgress() {
+    let best = null;
+    for (const id of Object.keys(state.prog)) {
+      const p = progress(id);
+      if (p && (!best || p.at >= best.prog.at)) best = Object.assign(view(lessons.get(id)), { prog: p, total: lessons.get(id).steps.length });
+    }
+    return best;
+  }
+
   /* Records a finished lesson and returns what was earned. */
   function complete(id, score) {
     const lesson = lessons.get(id);
@@ -102,7 +176,12 @@
     let xp = prev ? 3 : 10 + right * 2 + (perfect ? 5 : 0);
     const oldLevel = level(state.xp).n;
     state.xp += xp;
-    state.done[id] = { at: Date.now(), right: Math.max(right, prev ? prev.right : 0), asked, best: !!(perfect || (prev && prev.best)) };
+    /* Reviewing never lowers the stored result: keep whichever run scored
+       better (more right; on a tie, the one that needed fewer questions,
+       so skipping everything on a review cannot erase a perfect run). */
+    const keepPrev = !!prev && (prev.right > right || (prev.right === right && prev.asked > 0 && prev.asked <= asked));
+    state.done[id] = { at: Date.now(), right: keepPrev ? prev.right : right, asked: keepPrev ? prev.asked : asked, best: !!(perfect || (prev && prev.best)) };
+    delete state.prog[id]; /* finished: no session left to resume */
     if (perfect && !(prev && prev.best)) state.perfect += 1;
     state.last = id;
     const d = today();
@@ -169,6 +248,7 @@
     L, fold, track, demo, tracks: () => tracks.slice(), lesson: (id) => lessons.get(id) || null, allLessons: () => [...lessons.values()],
     trackOf: (l) => tracks.find((x) => x.id === l.track) || null,
     stats, trackStats, isDone, result, nextLesson, complete, reset, medals, markSeen, level, LEVELS,
+    progress, saveProgress, clearProgress, inProgress,
     glossary: () => glossary.slice(), addGlossary, problems: () => problems.slice(), addProblems, searchLessons
   };
 })();

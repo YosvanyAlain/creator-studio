@@ -92,8 +92,21 @@
     return {
       vars: m.vars.map((v) => v.name),
       functions: m.contexts.functions.map((f) => f.target),
-      timers: []
+      /* Real timer names, so stop_timer does not look incomplete in its
+         own editor preview when a matching every_ms exists. */
+      timers: B().collectTimerNames ? B().collectTimerNames(m) : []
     };
+  }
+
+  /* Names a new variable/function must not reuse: existing vars, functions
+     and timers, plus helper/G names the generated file may declare. */
+  function takenNames(m) {
+    return [...new Set([
+      ...m.vars.map((v) => v.name),
+      ...m.contexts.functions.map((f) => f.target),
+      ...(B().collectTimerNames ? B().collectTimerNames(m) : []),
+      ...(B().RESERVED_NAMES || [])
+    ])];
   }
 
   /* Script tag for the generated file, added before </body> when no HTML page loads it. */
@@ -138,20 +151,36 @@
     bl.lastGeneratedAt = Date.now();
     bl.handEdited = false;
     ensureScript(p, file);
-    try { addPlaceholders(p, bl.model); } catch (error) { console.error(error); }
+    try { addPlaceholders(p, bl.model, file); } catch (error) { console.error(error); }
     return res;
   }
 
-  /* Missing elements get a real placeholder: tap targets become buttons, change targets inputs. */
-  function addPlaceholders(p, m) {
+  /* Missing elements get a real placeholder: tap targets become buttons, change targets inputs.
+     Placeholders go in the body: before the generated <script> when it sits
+     in the body (so wireTap finds them), otherwise before </body> — never
+     in <head>, where a <div>/<button> would close the head while parsing.
+     An id that was present before (added by us or by hand) and is now gone
+     counts as deleted on purpose and is not re-inserted. */
+  function addPlaceholders(p, m, file) {
     const page = p.files['index.html'];
     if (!page || page.kind !== 'text') return;
+    const bl = p.blocks;
+    const idList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+    const seen = new Set(idList(bl.placeholderSeen));
+    const rejected = new Set(idList(bl.placeholderRejected));
     const known = new Set(htmlIds(p));
     const role = new Map();
     m.contexts.onClick.forEach((c) => role.set(c.target, 'button'));
     m.contexts.onChange.forEach((c) => { if (!role.has(c.target)) role.set(c.target, 'input'); });
     B().referencedElements(m).ids.forEach((id) => { if (!role.has(id)) role.set(id, 'div'); });
-    const added = [...role.keys()].filter((id) => CS.util.isElementId(id) && !known.has(id));
+    role.forEach((_, id) => {
+      if (known.has(id)) { seen.add(id); rejected.delete(id); }
+      else if (seen.has(id)) rejected.add(id);
+    });
+    const added = [...role.keys()].filter((id) => CS.util.isElementId(id) && !known.has(id) && !rejected.has(id));
+    added.forEach((id) => seen.add(id));
+    bl.placeholderSeen = [...seen].slice(-200);
+    bl.placeholderRejected = [...rejected].slice(-200);
     if (!added.length) return;
     const tags = added.map((id) => {
       const r = role.get(id);
@@ -160,9 +189,15 @@
       return '  <div id="' + id + '"></div>';
     }).join('\n') + '\n';
     const html = page.content;
-    /* Insert at the start of the first line holding a <script src> (or </body>). */
-    const m1 = /^[ \t]*<script\b[^>]*\bsrc=/im.exec(html) || /^[ \t]*<\/body>/im.exec(html);
-    const next = m1 ? html.slice(0, m1.index) + tags + html.slice(m1.index) : html.replace(/\s*$/, '\n') + tags;
+    const headEnd = html.search(/<\/head>/i);
+    const bodyEnd = html.search(/<\/body>/i);
+    let at = bodyEnd;
+    if (file) {
+      const re = new RegExp('^[ \\t]*<script\\b[^>]*\\bsrc\\s*=\\s*["\'](\\./)?' + file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '["\']', 'im');
+      const m1 = re.exec(html);
+      if (m1 && m1.index > headEnd && (bodyEnd < 0 || m1.index < bodyEnd)) at = m1.index;
+    }
+    const next = at >= 0 ? html.slice(0, at) + tags + html.slice(at) : html.replace(/\s*$/, '\n') + tags;
     CS.projects.write('index.html', next, { project: p });
     CS.ui.toast(t('blk_placeholders', { ids: added.map((x) => '#' + x).join(', ') }), 'info');
   }
@@ -208,12 +243,26 @@
     return true;
   }
 
-  /* Start using blocks. Keeps hand-written app.js safe by targeting blocks.js instead. */
-  function start(p) {
+  /* A file blocks may take over without asking: missing, empty, or just
+     'use strict'. Comments count as content — they are the user's words
+     and must not vanish silently. */
+  const trivialFile = (text) => text == null || !text.replace(/['"]use strict['"];?/, '').trim();
+
+  /* Start using blocks. Keeps hand-written app.js safe by targeting
+     blocks.js instead; if that file also has content, ask before
+     overwriting it. Resolves to the model, or null if the user cancels. */
+  async function start(p) {
     if (p.blocks.model) return p.blocks.model;
-    const existing = CS.projects.text('app.js', p);
-    const trivial = existing == null || !existing.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/['"]use strict['"];?/, '').trim();
-    p.blocks.generatedFile = trivial ? 'app.js' : 'blocks.js';
+    const target = trivialFile(CS.projects.text('app.js', p)) ? 'app.js' : 'blocks.js';
+    if (!trivialFile(CS.projects.text(target, p))) {
+      const ok = await CS.ui.confirm({
+        title: t('blk_start_overwrite_title', { file: target }),
+        message: t('blk_start_overwrite_body', { file: target }),
+        okLabel: t('blk_start_overwrite_ok'), danger: true
+      });
+      if (!ok) return null;
+    }
+    p.blocks.generatedFile = target;
     p.blocks.model = B().newModel();
     p.blocks.handEdited = false;
     p.blocks.lastCode = null;
@@ -257,7 +306,7 @@
 
   CS.blocksSync = {
     CAT_STYLE, CONTEXTS, catStyle, meta, label, lang,
-    model, htmlIds, spriteNames, contextLists, walk, walkAll, find, genCtx, output,
+    model, htmlIds, spriteNames, contextLists, walk, walkAll, find, genCtx, takenNames, trivialFile, output,
     paused, reconcile, writeNow, flushWrite, change, snapshot, commit, start, detach, paramText,
     undo: (p) => step(p, true),
     redo: (p) => step(p, false),

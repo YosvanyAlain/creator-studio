@@ -16,7 +16,7 @@ Make your own [webxdc](https://webxdc.org) mini apps from inside [Delta Chat](ht
 
 | | |
 |---|---|
-| **Version** | 3.0.0 |
+| **Version** | 3.1.0 |
 | **Languages** | English, Español |
 | **License** | MIT |
 | **Runtime dependencies** | none |
@@ -65,7 +65,7 @@ Send the file in any chat and tap **Start**. It updates in place over 2.x: proje
 - Color and contrast, gradients, shadows, an icon maker (512 px), QR codes, JSON, regular expressions, encoding and sample data.
 
 **Learn**
-- 20 interactive lessons in five tracks, with live playgrounds, levels and medals; a searchable reference, glossary and troubleshooting guide.
+- 20 interactive lessons in five tracks, with live playgrounds, levels and medals; lessons resume where you left off, with a tappable step map and review that never changes your score. The reference (webxdc, HTML, CSS, JavaScript, blocks) has favorites, recents, ranked search with highlighting, copy and a safe offline “Try it” preview, plus cross-links to lessons and the glossary.
 
 **Projects**
 - Automatic and manual version history, backups and `.xdc` import. Limits: 300 files and 24 MB per project.
@@ -75,6 +75,7 @@ Send the file in any chat and tap **Start**. It updates in place over 2.x: proje
 ```bash
 python3 build.py            # creator-studio.xdc, monaco-creator-studio.xdc, demo/creator-studio-demo.html
 python3 build.py --stage    # unpacked build in .stage/ for local testing
+python3 build.py --lite     # only creator-studio.xdc (default build fails if vendor/monaco is missing)
 ```
 
 Only Python 3 is needed. Builds are reproducible: the same sources give the same bytes.
@@ -82,10 +83,10 @@ Only Python 3 is needed. Builds are reproducible: the same sources give the same
 ## Tests
 
 ```bash
-npm install                 # playwright-core (uses a local Chromium; set CHROMIUM_PATH if needed)
-npm test                    # engines: color, QR, raster, audio, zip, blocks, every template in both languages
+npm install                 # playwright-core (local Chromium; CHROMIUM_PATH / CHROMIUM_ARGS="--no-sandbox" if needed)
+npm test                    # engines, i18n parity, catalog counts, checker, contrast, every template in both languages
 npm run test:e2e            # every screen in both languages, templates with two peers, update from 2.x
-npm run test:artifact       # both .xdc packages, including a real Monaco start
+npm run test:artifact       # both .xdc packages, including a real Monaco start (CS_ALLOW_MONACO_SKIP=1 skips it loudly)
 ```
 
 The update test replays storage captured from the published 2.0 app (`tests/fixtures/v2-storage.json`).
@@ -103,7 +104,7 @@ src/
   locales/    English and Spanish strings
   styles/     design tokens and feature styles, joined into app.css
   vendor/     CodeMirror 6 bundle and Monaco
-tests/        unit.js  e2e.js  artifact.js  fixtures/  mock-webxdc.js
+tests/        unit.js  e2e.js  artifact.js  chromium.js  fixtures/  mock-webxdc.js
 tools/cm/     rebuilds the CodeMirror bundle
 tools/icon.svg  source of src/icon.png (rendered at 512 × 512)
 docs/         visual tour (English and Spanish), changelog, compatibility, limitations, store listing

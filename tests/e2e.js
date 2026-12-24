@@ -1,11 +1,12 @@
 /* Browser tests against the staged build: python3 build.py --stage && node tests/e2e.js
-   Uses playwright-core with a local Chromium (CHROMIUM_PATH or the Playwright cache). */
+   Uses playwright-core with a local Chromium (CHROMIUM_PATH or the Playwright cache;
+   CHROMIUM_ARGS adds launch flags such as --no-sandbox in restricted environments). */
 'use strict';
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const http = require('http');
 const { chromium } = require('playwright-core');
+const { launchOptions } = require('./chromium');
 
 const ROOT = path.join(__dirname, '..');
 const STAGE = path.join(ROOT, '.stage');
@@ -18,19 +19,6 @@ function check(name, value, detail) {
   if (value) { passed++; return; }
   failed.push(name + (detail !== undefined ? ' — ' + JSON.stringify(detail) : ''));
   console.log('  FAIL ' + failed[failed.length - 1]);
-}
-
-function findChromium() {
-  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
-  const cache = path.join(os.homedir(), '.cache', 'ms-playwright');
-  if (!fs.existsSync(cache)) return undefined;
-  for (const dir of fs.readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) {
-    for (const sub of ['chrome-linux64/chrome', 'chrome-linux/chrome', 'chrome-mac/Chromium.app/Contents/MacOS/Chromium', 'chrome-win/chrome.exe']) {
-      const p = path.join(cache, dir, sub);
-      if (fs.existsSync(p)) return p;
-    }
-  }
-  return undefined;
 }
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.toml': 'text/plain', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
@@ -231,7 +219,7 @@ async function testMigration(browser, base) {
   if (!fs.existsSync(path.join(STAGE, 'index.html'))) { console.log('Run "python3 build.py --stage" first.'); process.exit(2); }
   const server = await serve(STAGE);
   const base = 'http://127.0.0.1:' + server.address().port;
-  const browser = await chromium.launch({ executablePath: findChromium() });
+  const browser = await chromium.launch(launchOptions());
   const steps = [['migration from 2.0', () => testMigration(browser, base)]];
   for (const lang of LANGS) {
     steps.push(['all views (' + lang + ')', () => testRoutes(browser, base, lang)]);

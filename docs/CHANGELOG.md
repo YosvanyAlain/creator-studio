@@ -1,5 +1,34 @@
 # Changelog
 
+## 3.1.0
+
+Audit and hardening release: same saved data, no new runtime dependencies.
+
+**Data safety and security**
+* Startup merges the local safety mirror back into IndexedDB by newest copy, so projects survive a host that recreates an empty database.
+* Importing a `.xdc`/`.zip` enforces real decompressed-size caps (zip-bomb safe), project limits (300 files / 24 MB), duplicate and path checks; non-UTF-8 files are kept as data instead of being corrupted.
+* Restoring a backup no longer lets the open project overwrite the restored copy; restored/exported paths are sanitized (no zip-slip).
+* The multi-peer simulator blocks outgoing network (CSP plus neutralized XHR/beacon/EventSource/Worker) and verifies each peer frame, so an imported app cannot exfiltrate data or impersonate another peer.
+* Renaming a project always updates the exported name and manifest, including names with `$&` or line breaks.
+
+**Blocks and workspace**
+* Starting with blocks never overwrites hand-written code without asking; name collisions (variables, functions, timers, helpers) are reported as problems instead of generating broken JavaScript.
+* Generated strings are escaped safely, empty functions are emitted, the touch event declares its helper, unknown imported blocks cannot inject code, and the Events category is now visible (313 blocks in 24 categories, as documented).
+* Closing the active file tab works, placeholders are inserted in the body, large uploads are rejected before being read into memory, the simulator pauses when leaving the Test tab, and the game engine caps stage size, sprites, clones and particles.
+
+**Templates, tools and polish**
+* All 20 templates ignore malformed shared payloads instead of breaking; wizard, search (accent-insensitive) and project cards were fixed.
+* Contrast fixes in light and dark themes, larger touch targets (chips, segmented controls, small buttons), focus handling in sheets, and accessible labels/live feedback.
+* The regex tool no longer persists or re-runs a catastrophic pattern, the QR tool does not store the Wi-Fi password, and leaving the microphone permission prompt cannot start a recording.
+* Build now fails loudly on unlisted sources or a missing Monaco vendor tree; browser tests accept `CHROMIUM_ARGS`; unit coverage grew from 121 to 228 checks (i18n parity, catalog counts, checker, manifest, contrast, lesson resume, reference).
+
+**Learn: tutorials and reference**
+* Lessons remember where you left off: reopening resumes at the same step with your score, the hub offers “Pick up where you left off”, and the track path marks the lesson in progress. Leaving mid-lesson no longer loses anything.
+* The step bar is a tappable map: jump back to any step you have seen, with back/next navigation; revisiting a scored step is review and never changes your score, and a restart button clears only that lesson's session. Replaying a finished lesson keeps your best result.
+* The reference gains favorites and recents, copy name/example with confirmation, and a safe “Try it” preview for HTML/CSS/JS examples that runs offline in a sandbox with no network. Block sheets now link to related lessons, entries cross-link with the glossary, search is ranked (exact, prefix, contains) with highlighting, long lists page with “Show more” instead of a silent cut, and your last category is remembered.
+
+*Resumen en español: versión de auditoría y endurecimiento. Tus proyectos se fusionan desde la copia de seguridad local al arrancar, importar archivos de terceros ya no puede agotar la memoria ni salir a la red desde el simulador, los bloques no sobrescriben tu código sin preguntar ni generan JavaScript roto en silencio, y se corrigieron contraste, tamaños táctiles y varias herramientas. Además, las lecciones recuerdan dónde ibas (reanudar, mapa de pasos tocable, repaso sin recontar) y la referencia gana favoritos, recientes, copiar y probar ejemplos sin internet, búsqueda ordenada con resaltado y enlaces cruzados con lecciones y glosario. Datos guardados compatibles con 2.x y 3.0.0.*
+
 ## 3.0.0
 
 A rebuild from scratch with the same name, the same purpose and the same saved data.

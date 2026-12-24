@@ -58,7 +58,7 @@
         focusEvent('onUpdate');
       } },
       { icon: 'braces', tint: 'orange', label: t('blk_new_fn'), sub: t('blk_new_fn_sub'), onClick: async () => {
-        const name = await CS.blocksUi.askIdentifier(t('blk_fn_new'), m.contexts.functions.map((f) => f.target));
+        const name = await CS.blocksUi.askIdentifier(t('blk_fn_new'), S().takenNames(m));
         if (!name) return;
         S().change(p, () => { m.contexts.functions.push({ target: name, blocks: [] }); }, 'event');
         focusEvent('functions:' + name);
@@ -81,7 +81,7 @@
     const m = p.blocks.model;
     if (c.kind === 'functions') {
       const old = c.ctx.target;
-      const name = await CS.blocksUi.askIdentifier(t('rename'), m.contexts.functions.map((f) => f.target), old);
+      const name = await CS.blocksUi.askIdentifier(t('rename'), S().takenNames(m), old);
       if (!name || name === old) return;
       S().change(p, () => {
         c.ctx.target = name;
@@ -121,7 +121,7 @@
     const uses = existing ? renameRefs(m, 'var', existing.name) : 0;
     function save() {
       if (!CS.util.isVarName(newName)) { ui.toast(t('blk_bad_name'), 'error'); return; }
-      if ((!existing || newName !== existing.name) && m.vars.some((v) => v.name === newName)) { ui.toast(t('blk_name_taken'), 'error'); return; }
+      if ((!existing || newName !== existing.name) && S().takenNames(m).includes(newName)) { ui.toast(t('blk_name_taken'), 'error'); return; }
       sheet.close();
       S().change(p, () => {
         if (existing) {

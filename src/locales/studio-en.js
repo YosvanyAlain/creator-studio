@@ -41,7 +41,7 @@ CS.i18n.add('en', {
   px_new: 'New drawing', px_new_sub: 'Largest size: {n}×{n} pixels.', px_width: 'Width', px_height: 'Height', px_create: 'Create',
   px_open: 'Open image', px_open_sub: 'From your apps or this device', px_open_failed: 'That image could not be opened.',
   px_reduced: 'The image was large and was reduced to {n} px.', px_draft_restored: 'Your unsaved changes were restored.',
-  px_canvas_size: 'Canvas size', px_mode_canvas: 'Crop or extend', px_mode_scale: 'Scale drawing', px_anchor: 'Anchor',
+  px_canvas: 'Pixel canvas', px_canvas_size: 'Canvas size', px_mode_canvas: 'Crop or extend', px_mode_scale: 'Scale drawing', px_anchor: 'Anchor',
   px_flip_h: 'Flip horizontally', px_flip_v: 'Flip vertically', px_rotate: 'Rotate 90°', px_clear_layer: 'Clear the layer',
   px_discard_q: 'Discard changes?', px_discard_body: 'This drawing has unsaved changes.', px_discard: 'Discard',
 
@@ -50,7 +50,7 @@ CS.i18n.add('en', {
   im_brightness: 'Brightness', im_contrast: 'Contrast', im_saturation: 'Saturation', im_warmth: 'Warmth', im_fade: 'Fade', im_blur: 'Blur', im_vignette: 'Vignette',
   im_f_none: 'Original', im_f_vivid: 'Vivid', im_f_warm: 'Warm', im_f_cool: 'Cool', im_f_mono: 'Mono', im_f_noir: 'Noir', im_f_sepia: 'Sepia',
   im_f_fade: 'Soft', im_f_dream: 'Dream', im_f_retro: 'Retro', im_f_pixel: 'Pixel', im_f_comic: 'Comic',
-  im_compare: 'Hold to see the original', im_free: 'Free', im_crop_apply: 'Crop',
+  im_canvas: 'Photo preview', im_compare: 'Hold to see the original', im_free: 'Free', im_crop_apply: 'Crop',
   im_rot_left: 'Rotate left', im_rot_right: 'Rotate right', im_flip_h: 'Flip horizontally', im_flip_v: 'Flip vertically',
   im_lock: 'Keep proportions', im_resized: 'New size: {w}×{h}', im_reduced: 'The image was very large and was reduced to {n} px.',
   im_format_hint: 'PNG keeps transparency. JPG is smaller and better for photos.',
@@ -61,7 +61,7 @@ CS.i18n.add('en', {
 
   /* Sound lab */
   au_tab_effects: 'Effects', au_tab_music: 'Music', au_tab_record: 'Record', au_tab_edit: 'Edit',
-  au_empty: 'No sound yet', au_selection: 'Selection: {s}', au_clear_sel: 'Clear selection',
+  au_wave: 'Sound waveform', au_empty: 'No sound yet', au_selection: 'Selection: {s}', au_clear_sel: 'Clear selection',
   au_fx_pick: 'Pick an effect to start', au_fx_presets: 'Effects', au_fx_tune: 'Fine tuning', au_surprise: 'Surprise me',
   au_p_f0: 'Start pitch', au_p_f1: 'End pitch', au_p_dur: 'Length', au_p_noise: 'Noise', au_p_vibrato: 'Vibrato', au_p_duty: 'Pulse', au_p_vol: 'Volume',
   au_w_square: 'Square', au_w_triangle: 'Triangle', au_w_sine: 'Smooth', au_w_sawtooth: 'Saw', au_w_noise: 'Noise',
@@ -74,7 +74,7 @@ CS.i18n.add('en', {
   au_music_hint: 'Pick a note on the keyboard and tap the cells. On drums, each tap cycles kick, snare, hi-hat and empty.',
   au_rec_ready: 'Press the button to record (60 seconds max).', au_rec_on: 'Recording… press again to finish.',
   au_rec_done: 'Recording ready', au_rec_failed: 'The recording could not be processed.', au_rec_denied: 'No permission to use the microphone.',
-  au_rec_unsupported: 'This device does not allow recording from the app.', au_rec_start: 'Record',
+  au_rec_unsupported: 'This device does not allow recording from the app.', au_rec_start: 'Record', au_rec_stop: 'Stop recording',
   au_rec_hint: 'After recording, go to Edit to trim, remove silences or change the speed.',
   au_edit_empty: 'Nothing to edit yet', au_edit_empty_body: 'Make an effect, compose music, record your voice or open a sound.',
   au_sel_hint: 'Drag across the wave to select a part. Without a selection, changes apply to the whole sound.',

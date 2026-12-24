@@ -50,12 +50,24 @@
 
   async function upload(api, folder) {
     const files = await ui.pickFile('image/*,audio/*,.json,.txt,.csv,.css,.js,.html,.svg,.woff,.woff2,.ttf', true);
+    const limits = CS.projects.LIMITS || { textBytes: 3 * 1048576, dataBytes: 4 * 1048576, totalBytes: 24 * 1048576 };
     let ok = 0;
     for (const file of files) {
       const path = U.cleanPath((folder ? folder + '/' : (/^image\//.test(file.type) ? 'img/' : /^audio\//.test(file.type) ? 'sounds/' : '')) + file.name.replace(/\s+/g, '-'));
       try {
+        /* Check the size BEFORE reading: loading a huge file into memory
+           (plus its base64 copy) can kill the WebView on a modest phone.
+           Oversized text is rejected as text, never silently stored as
+           an uneditable binary. */
+        const isText = U.isTextPath(path);
+        if (isText && file.size > limits.textBytes) { ui.toast(t('files_too_big_text', { path, size: U.bytes(file.size) }), 'error'); continue; }
+        if (!isText && file.size > limits.dataBytes) { ui.toast(t('files_too_big', { path, size: U.bytes(file.size) }), 'error'); continue; }
+        const before = CS.projects.entrySize(api.project.files[path]);
+        if (CS.projects.usage(api.project).size - before + file.size > limits.totalBytes) {
+          ui.toast(t('files_too_big_project', { path }), 'error'); continue;
+        }
         if (api.project.files[path] && !(await ui.confirm({ title: t('files_replace_q', { path }), okLabel: t('files_replace') }))) continue;
-        if (U.isTextPath(path) && file.size < 3 * 1048576) CS.projects.write(path, await file.text(), { project: api.project });
+        if (isText) CS.projects.write(path, await file.text(), { project: api.project });
         else CS.projects.writeData(path, new Uint8Array(await file.arrayBuffer()), file.type || U.mimeOf(path));
         ok++;
       } catch (error) { ui.toast(CS.common.errorText(error), 'error'); }

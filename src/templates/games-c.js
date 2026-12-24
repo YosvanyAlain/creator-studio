@@ -70,7 +70,7 @@ h2 { font-size: 1.2rem; margin: 6px 0 14px; }
         'app.js': String.raw`${X('/* Trivia: las preguntas están en QUESTIONS; cambia la lista para hacer tu propio juego. */', '/* Trivia: the questions live in QUESTIONS; change the list to make your own game. */')}
 const TX = ${kit.js(TX)};
 const QUESTIONS = ${kit.js(qs)};
-${kit.helpers(l, ['$', 'me', 'avatar'])}
+${kit.helpers(l, ['$', 'me', 'avatar', 'onUpdate'])}
 
 let index = 0, score = 0;
 const table = {};
@@ -129,8 +129,7 @@ function render() {
     : '<li class="muted">' + TX.none + '</li>';
 }
 
-window.webxdc.setUpdateListener((update) => {
-  const p = update.payload;
+onUpdate((p) => {
   if (!table[p.addr] || p.score >= table[p.addr].score) table[p.addr] = p;
   render();
 });
@@ -189,7 +188,7 @@ render();
 const TX = ${kit.js(TX)};
 const COUNT = ${Math.max(1, Math.min(5, Number(v.count) || 2))};
 const SIDES = ${Number(v.sides) || 6};
-${kit.helpers(l, ['$', 'me', 'avatar'])}
+${kit.helpers(l, ['$', 'me', 'avatar', 'onUpdate'])}
 
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const history = [];
@@ -227,9 +226,11 @@ $('roll').onclick = () => {
   window.webxdc.sendUpdate({ payload: { addr: me.addr, name: me.name, values }, info: me.name + TX.rolled + values.join(' + '), summary: me.name + ': ' + values.join(' + ') }, '');
 };
 
-window.webxdc.setUpdateListener((update) => {
-  history.push(update.payload);
-  showRoll(update.payload, live);
+onUpdate((p) => {
+  if (!Array.isArray(p.values) || !p.values.length) return;
+  p.values = p.values.slice(0, 10).map((n) => Math.max(1, Math.min(SIDES, Math.round(Number(n) || 1))));
+  history.push(p);
+  showRoll(p, live);
   render();
 }).then(() => { live = true; });
 

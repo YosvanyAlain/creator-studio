@@ -1,7 +1,7 @@
 /* English strings: tools suite. */
 'use strict';
 CS.i18n.add('en', {
-  srch_g_tools: 'Tools', srch_g_templates: 'Templates',
+  srch_g_templates: 'Templates',
   /* Hub */
   tl_kicker: 'Utilities', tl_title: 'Tools', tl_lead: 'A toolbox for your mini apps. Everything works offline and saves into your projects.',
   tl_search: 'Search tools', tl_recent: 'Recently used', tl_none: 'No tool matches “{q}”', tl_missing: 'This tool does not exist',
@@ -48,7 +48,7 @@ CS.i18n.add('en', {
   tl_sh_layered: 'Realistic (two layers)', tl_sh_inset: 'Inwards', tl_sh_tinted: 'Use the glow color', tl_class_shadow: 'card',
 
   /* App icon */
-  tl_ic_app: 'My app', tl_icon_design: 'Design', tl_ic_bubble: 'How it looks in the chat', tl_ic_save: 'Save as icon.png',
+  tl_ic_preview: 'Icon preview', tl_ic_app: 'My app', tl_icon_design: 'Design', tl_ic_bubble: 'How it looks in the chat', tl_ic_save: 'Save as icon.png',
   tl_ic_glyph: 'Symbol', tl_ic_icon: 'Icon', tl_ic_letters: 'Letters', tl_ic_letters_label: 'Up to 3 letters', tl_ic_letters_hint: 'For example your app’s initial.',
   tl_ic_search: 'Search (star, heart…)', tl_ic_stroke: 'Stroke', tl_ic_size: 'Size', tl_ic_fg: 'Symbol color',
   tl_ic_back: 'Background', tl_ic_gradient: 'Gradient', tl_ic_solid: 'Solid', tl_ic_c1: 'Color 1', tl_ic_c2: 'Color 2',
@@ -66,7 +66,7 @@ CS.i18n.add('en', {
   tl_qr_too_long: 'That is too much text for a QR code. Shorten it or lower the resistance to L.',
   tl_qr_inverted: 'Dots must be darker than the background; many cameras cannot read inverted codes.',
   tl_qr_low_contrast: 'Low contrast between dots and background: it may not scan.', tl_qr_margin: 'Leave a margin of at least 2 so cameras can find it.',
-  tl_qr_save: 'Save image', tl_qr_copy: 'Copy content',
+  tl_qr_preview: 'QR code preview', tl_qr_save: 'Save image', tl_qr_copy: 'Copy content',
 
   /* JSON */
   tl_js_empty: 'Paste or type your JSON data', tl_js_valid: 'Valid JSON', tl_js_invalid: 'There is an error', tl_js_at: 'line {line}, column {col}',

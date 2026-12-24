@@ -45,7 +45,7 @@
 .task .acts .move { margin-left: auto; }`),
         'app.js': String.raw`${X('/* Tareas: col 0 = por hacer, 1 = en curso, 2 = hecho. */', '/* Tasks: col 0 = to do, 1 = doing, 2 = done. */')}
 const TX = ${kit.js(TX)};
-${kit.helpers(l, ['$', 'me', 'avatar', 'uid'])}
+${kit.helpers(l, ['$', 'me', 'avatar', 'uid', 'onUpdate'])}
 
 const tasks = new Map();
 let tab = 0;
@@ -96,7 +96,7 @@ $('form').addEventListener('submit', (event) => {
   tab = 0;
 });
 
-window.webxdc.setUpdateListener((update) => { apply(update.payload); render(); });
+onUpdate((p) => { apply(p); render(); });
 render();
 `
       };
@@ -151,7 +151,7 @@ render();
         'app.js': String.raw`${X('/* Notas: solo quien escribió una nota puede editarla o borrarla. */', '/* Notes: only the author of a note can edit or delete it. */')}
 const TX = ${kit.js(TX)};
 const COLORS = ['#fff1a8', '#ffd6e0', '#cdeffd', '#d4f7c5', '#e8dcff'];
-${kit.helpers(l, ['$', 'me', 'avatar', 'uid'])}
+${kit.helpers(l, ['$', 'me', 'avatar', 'uid', 'onUpdate'])}
 
 const notes = new Map();
 let paper = COLORS[0];
@@ -212,7 +212,7 @@ $('form').addEventListener('submit', (event) => {
   $('text').value = '';
 });
 
-window.webxdc.setUpdateListener((update) => { apply(update.payload); if (!editing) render(); });
+onUpdate((p) => { apply(p); if (!editing) render(); });
 colors();
 render();
 `

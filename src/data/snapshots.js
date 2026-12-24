@@ -17,22 +17,40 @@
 
   function open() {
     return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => { if (!settled) { settled = true; reject(new Error('idb-timeout')); } }, 2500);
+      const finish = (ok, value) => {
+        if (settled) { if (ok && value && value.close) try { value.close(); } catch (e) { /* ignore */ } return; }
+        settled = true;
+        clearTimeout(timer);
+        ok ? resolve(value) : reject(value);
+      };
       try {
-        if (typeof indexedDB === 'undefined' || !indexedDB) return reject(new Error('no-idb'));
+        if (typeof indexedDB === 'undefined' || !indexedDB) return finish(false, new Error('no-idb'));
         const req = indexedDB.open(DB_NAME, 1);
         req.onupgradeneeded = () => {
           const db = req.result;
           if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' }).createIndex('projectId', 'projectId', { unique: false });
         };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-        setTimeout(() => reject(new Error('idb-timeout')), 2500);
-      } catch (error) { reject(error); }
+        req.onsuccess = () => finish(true, req.result);
+        req.onerror = () => finish(false, req.error);
+        req.onblocked = () => finish(false, new Error('idb-blocked'));
+      } catch (error) { finish(false, error); }
     });
   }
 
+  let lastFailAt = 0;
   function init() {
-    if (!ready) ready = open().then((db) => { idb = db; }).catch(() => { idb = null; });
+    if (!ready) {
+      if (Date.now() - lastFailAt < 30000) return Promise.resolve();
+      ready = open().then((db) => { idb = db; }).catch(() => {
+        idb = null;
+        lastFailAt = Date.now();
+        /* Do not cache the failure for the whole session: a slow IndexedDB
+           that arrives later gets another chance after a cooldown (A-18). */
+        ready = null;
+      });
+    }
     return ready;
   }
 
@@ -46,14 +64,33 @@
     });
   }
 
+  /* Real content hash (cyrb53 over every character of every file, the blocks
+     model and the name): an edit in the middle of a file changes it (A-18). */
   function fingerprint(p) {
-    const parts = [p.name];
-    Object.keys(p.files).sort().forEach((k) => {
-      const f = p.files[k];
-      parts.push(k, f.kind === 'text' ? f.content.length + ':' + f.content.slice(0, 64) + f.content.slice(-64) : f.size);
+    let h1 = 0xdeadbeef;
+    let h2 = 0x41c6ce57;
+    const feed = (text) => {
+      const s = String(text == null ? '' : text);
+      for (let i = 0; i < s.length; i++) {
+        const ch = s.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      h1 = Math.imul(h1 ^ s.length, 2654435761);
+      h2 = Math.imul(h2 ^ s.length, 1597334677);
+    };
+    feed(p && p.name);
+    const files = (p && p.files) || {};
+    Object.keys(files).sort().forEach((k) => {
+      const f = files[k] || {};
+      feed(k);
+      feed(f.kind);
+      feed(f.kind === 'text' ? f.content : f.dataUrl);
     });
-    parts.push(JSON.stringify(p.blocks && p.blocks.model || null).length);
-    return parts.join('|');
+    feed(JSON.stringify((p && p.blocks && p.blocks.model) || null));
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(16) + (h1 >>> 0).toString(16);
   }
 
   /* Uses the projectId index when present; older or partly migrated databases may lack it. */

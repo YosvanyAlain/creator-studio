@@ -70,16 +70,17 @@
     host.appendChild(wrapper);
     currentNode = wrapper;
     host.scrollTop = keepScroll;
-    if (direction === 'keep') return;
+    /* Emit on refresh too, so title/actions never go stale (A-23). */
     CS.bus.emit('route', { name: entry.name, params: current.params, tab, depth: stacks[tab].length, view });
   }
 
   async function go(name, params, options) {
     const view = views.get(name);
     if (!view) throw new Error('unknown view: ' + name);
-    if (!(await leaveCurrent())) return;
     const opts = options || {};
     const targetTab = view.tab || tab;
+    if (!Object.prototype.hasOwnProperty.call(stacks, targetTab)) throw new Error('unknown tab: ' + targetTab);
+    if (!(await leaveCurrent())) return;
     if (targetTab !== tab) tab = targetTab;
     const stack = stacks[tab];
     if (opts.replace && stack.length) stack[stack.length - 1] = { name, params: params || {} };
@@ -90,6 +91,8 @@
   }
 
   async function switchTab(name) {
+    /* Validate before leaving the current view or touching state (A-23). */
+    if (!Object.prototype.hasOwnProperty.call(stacks, name)) return false;
     if (!(await leaveCurrent())) return;
     if (name === tab && stacks[name].length > 1) stacks[name].splice(1);
     tab = name;

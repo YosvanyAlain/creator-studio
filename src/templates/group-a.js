@@ -47,7 +47,7 @@
         'app.js': String.raw`${X('/* Encuesta: guardamos el último voto de cada persona, así nadie vota dos veces. */', '/* Poll: we keep each person’s latest vote, so nobody votes twice. */')}
 const TX = ${kit.js(TX)};
 const OPTIONS = ${kit.js(opts)};
-${kit.helpers(l, ['$', 'me', 'avatar'])}
+${kit.helpers(l, ['$', 'me', 'avatar', 'onUpdate'])}
 
 const votes = {};
 
@@ -76,8 +76,7 @@ function vote(option) {
   window.webxdc.sendUpdate({ payload: { addr: me.addr, name: me.name, option }, info: first ? me.name + TX.voted : '', summary: '' }, '');
 }
 
-window.webxdc.setUpdateListener((update) => {
-  const p = update.payload;
+onUpdate((p) => {
   votes[p.addr] = p;
   render();
 });
@@ -126,7 +125,7 @@ render();
 @keyframes in { from { opacity: 0; transform: translateY(6px); } }`),
         'app.js': String.raw`${X('/* Muro: tres tipos de actualización (post, like y delete) que se aplican en orden. */', '/* Board: three update types (post, like and delete) applied in order. */')}
 const TX = ${kit.js(TX)};
-${kit.helpers(l, ['$', 'me', 'avatar', 'uid', 'ago'])}
+${kit.helpers(l, ['$', 'me', 'avatar', 'uid', 'ago', 'onUpdate'])}
 
 const posts = new Map();
 
@@ -167,7 +166,7 @@ $('form').addEventListener('submit', (event) => {
   $('left').textContent = 500;
 });
 
-window.webxdc.setUpdateListener((update) => { apply(update.payload); render(); });
+onUpdate((p) => { apply(p); render(); });
 setInterval(render, 60000);
 render();
 `
@@ -220,7 +219,7 @@ render();
         'app.js': String.raw`${X('/* Sorteo: quien pulsa "Sortear" elige al ganador y lo envía, así todos ven el mismo. */', '/* Raffle: whoever taps "Draw" picks the winner and sends it, so everyone sees the same one. */')}
 const TX = ${kit.js(TX)};
 const PRIZE = ${kit.js(v.prize)};
-${kit.helpers(l, ['$', 'me', 'avatar'])}
+${kit.helpers(l, ['$', 'me', 'avatar', 'onUpdate'])}
 
 let round = 0, people = new Map(), winner = null, live = false, spinning = null;
 
@@ -266,7 +265,7 @@ $('draw').onclick = () => {
   window.webxdc.sendUpdate({ payload: { type: 'draw', round, winner: pick }, info: people.get(pick) + TX.won + PRIZE, summary: '🎉 ' + people.get(pick) }, '');
 };
 
-window.webxdc.setUpdateListener((update) => { apply(update.payload); render(); }).then(() => { live = true; });
+onUpdate((p) => { apply(p); render(); }).then(() => { live = true; });
 render();
 `
       };

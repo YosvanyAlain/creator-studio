@@ -24,11 +24,14 @@
     try { localStorage.setItem(key, JSON.stringify(map)); return true; } catch (error) { return false; }
   }
 
-  /* The mirror is a safety copy for hosts where IndexedDB disappears; it is skipped when it would get too big. */
+  /* The mirror is a safety copy for hosts where IndexedDB disappears; it is skipped when it would get too big.
+     Never overwrite a non-empty mirror with an empty list: an IndexedDB recreated empty by the host
+     must not destroy the only surviving copy (A-01). Explicit deletes clear the mirror via remove(). */
   function mirror(list) {
     if (!lsOk()) return;
     const map = {};
-    list.forEach((p) => { if (p && p.id) map[p.id] = p; });
+    (list || []).forEach((p) => { if (p && p.id) map[p.id] = p; });
+    if (!Object.keys(map).length && mirrorList().length) return;
     const text = JSON.stringify(map);
     try {
       if (text.length <= MIRROR_MAX) localStorage.setItem(LS_MIRROR, text);
@@ -36,6 +39,53 @@
     } catch (error) { try { localStorage.removeItem(LS_MIRROR); } catch (e) { /* ignore */ } }
   }
   const mirrorList = () => Object.values(lsRead(LS_MIRROR)).filter((p) => p && p.id);
+
+  /* Every copy that may hold projects outside IndexedDB: the mirror, the local-mode
+     primary key and anything that only fit in memory. Newest updatedAt wins per id. */
+  function localCandidates() {
+    const map = new Map();
+    const offer = (p) => {
+      if (!p || !p.id) return;
+      const prev = map.get(p.id);
+      if (!prev || (p.updatedAt || 0) >= (prev.updatedAt || 0)) map.set(p.id, p);
+    };
+    mirrorList().forEach(offer);
+    Object.values(lsRead(LS_KEY)).forEach(offer);
+    [...memory.values()].forEach(offer);
+    return [...map.values()];
+  }
+
+  /* Overlay the in-memory copies (quota fallbacks) on a list read from elsewhere. */
+  function overlayMemory(list) {
+    if (!memory.size) return list || [];
+    const map = new Map();
+    (list || []).forEach((p) => { if (p && p.id) map.set(p.id, p); });
+    memory.forEach((p, id) => {
+      const prev = map.get(id);
+      if (!prev || (p.updatedAt || 0) >= (prev.updatedAt || 0)) map.set(id, p);
+    });
+    return [...map.values()];
+  }
+
+  /* Merge local candidates into IndexedDB by updatedAt, then mirror the result.
+     Runs before any mirroring so a healthy-but-empty/stale IDB cannot erase projects
+     that only exist in localStorage/memory from an earlier degraded session. */
+  async function mergeIntoIdb() {
+    const existing = (await tx('readonly', (s) => s.getAll())) || [];
+    const byId = new Map();
+    existing.forEach((p) => { if (p && p.id) byId.set(p.id, p); });
+    for (const p of localCandidates()) {
+      const prev = byId.get(p.id);
+      if (!prev || (p.updatedAt || 0) > (prev.updatedAt || 0)) {
+        await tx('readwrite', (s) => s.put(p));
+        byId.set(p.id, p);
+        memory.delete(p.id);
+      }
+    }
+    const all = [...byId.values()];
+    mirror(all);
+    return all;
+  }
 
   function sorted(list) {
     return (list || []).filter((p) => p && typeof p === 'object' && p.id).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -67,13 +117,16 @@
       if (!idb) return reject(new Error('no-idb'));
       let request;
       let transaction;
+      let settled = false;
+      const timer = setTimeout(() => { if (!settled) { settled = true; reject(new Error('idb-timeout')); } }, 15000);
+      const done = (ok, value) => { if (!settled) { settled = true; clearTimeout(timer); ok ? resolve(value) : reject(value); } };
       try {
         transaction = idb.transaction(STORE, kind);
         request = fn(transaction.objectStore(STORE));
-      } catch (error) { return reject(error); }
-      transaction.oncomplete = () => resolve(request && 'result' in request ? request.result : undefined);
-      transaction.onerror = () => reject(transaction.error || new Error('idb-tx'));
-      transaction.onabort = () => reject(transaction.error || new Error('idb-abort'));
+      } catch (error) { return done(false, error); }
+      transaction.oncomplete = () => done(true, request && 'result' in request ? request.result : undefined);
+      transaction.onerror = () => done(false, transaction.error || new Error('idb-tx'));
+      transaction.onabort = () => done(false, transaction.error || new Error('idb-abort'));
     });
   }
 
@@ -100,8 +153,13 @@
         try {
           idb = await open(2500);
           mode = 'idb';
-          try { mirror(await tx('readonly', (s) => s.getAll())); } catch (error) { /* ignore */ }
+          /* Validate the store and fuse mirror/local/memory copies in before
+             mirroring anything back out (A-01). If this first transaction fails
+             (e.g. upgrade left no store), degrade instead of staying in a
+             broken 'idb' mode forever (A-07). */
+          await mergeIntoIdb();
         } catch (error) {
+          if (idb) { try { idb.close(); } catch (e) { /* ignore */ } }
           idb = null;
           fallback();
           setTimeout(() => store.recover(), 1500);
@@ -113,16 +171,18 @@
     },
     async recover() {
       if (idb) return mode;
+      const previousMode = mode;
       try {
         idb = await open(2500);
-        const previous = mode === 'local' ? Object.values(lsRead(LS_KEY)) : [...memory.values()];
         mode = 'idb';
-        for (const p of previous) {
-          const existing = await tx('readonly', (s) => s.get(p.id));
-          if (!existing || (existing.updatedAt || 0) < (p.updatedAt || 0)) await tx('readwrite', (s) => s.put(p));
-        }
+        await mergeIntoIdb();
         CS.bus.emit('store-ready', mode);
-      } catch (error) { /* stay on the fallback */ }
+      } catch (error) {
+        if (idb) { try { idb.close(); } catch (e) { /* ignore */ } }
+        idb = null;
+        mode = previousMode;
+        /* stay on the fallback */
+      }
       return mode;
     },
     async list() {
@@ -136,21 +196,34 @@
       } else {
         list = [...memory.values()];
       }
-      return sorted(list);
+      /* Memory copies from quota fallbacks must stay visible in every mode (A-07). */
+      return sorted(overlayMemory(list));
     },
     async get(id) {
       await store.init();
+      const mem = memory.get(id) || null;
+      let found = null;
       if (mode === 'idb') {
-        try { return (await tx('readonly', (s) => s.get(id))) || null; } catch (error) { return mirrorList().find((p) => p.id === id) || null; }
+        try { found = (await tx('readonly', (s) => s.get(id))) || null; } catch (error) { found = mirrorList().find((p) => p.id === id) || null; }
+      } else if (mode === 'local') {
+        found = lsRead(LS_KEY)[id] || mirrorList().find((p) => p.id === id) || null;
       }
-      if (mode === 'local') return lsRead(LS_KEY)[id] || mirrorList().find((p) => p.id === id) || null;
-      return memory.get(id) || null;
+      if (mem && (!found || (mem.updatedAt || 0) >= (found.updatedAt || 0))) return mem;
+      return found || mem;
     },
     async put(project) {
       await store.init();
       if (!project || !project.id) throw new Error('invalid project');
       if (mode === 'idb') {
-        await tx('readwrite', (s) => s.put(project));
+        try {
+          await tx('readwrite', (s) => s.put(project));
+        } catch (error) {
+          /* Keep the newest copy reachable (list/get overlay memory) instead of
+             losing it when IndexedDB hits its quota (A-07). */
+          memory.set(project.id, project);
+          throw /full|quota/i.test(String(error && (error.name + ' ' + error.message))) ? new Error('storage-full') : error;
+        }
+        memory.delete(project.id);
         scheduleMirror();
         return true;
       }
@@ -158,6 +231,7 @@
         const map = lsRead(LS_KEY);
         map[project.id] = project;
         if (!lsWrite(LS_KEY, map)) { memory.set(project.id, project); throw new Error('storage-full'); }
+        memory.delete(project.id);
         return true;
       }
       memory.set(project.id, project);
@@ -168,8 +242,11 @@
       if (mode === 'idb') await tx('readwrite', (s) => s.delete(id));
       else if (mode === 'local') { const map = lsRead(LS_KEY); delete map[id]; lsWrite(LS_KEY, map); }
       memory.delete(id);
+      /* Clear every local copy too, or the init merge would resurrect it. */
       const mir = lsRead(LS_MIRROR);
       if (mir[id]) { delete mir[id]; lsWrite(LS_MIRROR, mir); }
+      const primary = lsRead(LS_KEY);
+      if (primary[id]) { delete primary[id]; lsWrite(LS_KEY, primary); }
       return true;
     },
     async estimate() {
@@ -195,7 +272,7 @@
   };
 
   const scheduleMirror = CS.util.debounce(async () => {
-    try { mirror(await tx('readonly', (s) => s.getAll())); } catch (error) { /* ignore */ }
+    try { mirror(overlayMemory((await tx('readonly', (s) => s.getAll())) || [])); } catch (error) { /* ignore */ }
   }, 3000);
 
   CS.store = store;

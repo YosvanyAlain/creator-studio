@@ -1,7 +1,7 @@
 /* Spanish strings: tools suite. */
 'use strict';
 CS.i18n.add('es', {
-  srch_g_tools: 'Herramientas', srch_g_templates: 'Plantillas',
+  srch_g_templates: 'Plantillas',
   /* Hub */
   tl_kicker: 'Utilidades', tl_title: 'Herramientas', tl_lead: 'Una caja de herramientas para tus miniapps. Todo funciona sin conexión y se guarda en tus proyectos.',
   tl_search: 'Buscar herramienta', tl_recent: 'Usadas hace poco', tl_none: 'Ninguna herramienta coincide con «{q}»', tl_missing: 'Esta herramienta no existe',
@@ -48,7 +48,7 @@ CS.i18n.add('es', {
   tl_sh_layered: 'Realista (dos capas)', tl_sh_inset: 'Hacia dentro', tl_sh_tinted: 'Usar el color del brillo', tl_class_shadow: 'tarjeta',
 
   /* App icon */
-  tl_ic_app: 'Mi app', tl_icon_design: 'Diseñar', tl_ic_bubble: 'Así se verá en el chat', tl_ic_save: 'Guardar como icon.png',
+  tl_ic_preview: 'Vista previa del icono', tl_ic_app: 'Mi app', tl_icon_design: 'Diseñar', tl_ic_bubble: 'Así se verá en el chat', tl_ic_save: 'Guardar como icon.png',
   tl_ic_glyph: 'Dibujo', tl_ic_icon: 'Icono', tl_ic_letters: 'Letras', tl_ic_letters_label: 'Hasta 3 letras', tl_ic_letters_hint: 'Por ejemplo la inicial de tu app.',
   tl_ic_search: 'Buscar (en inglés: star, heart…)', tl_ic_stroke: 'Grosor', tl_ic_size: 'Tamaño', tl_ic_fg: 'Color del dibujo',
   tl_ic_back: 'Fondo', tl_ic_gradient: 'Degradado', tl_ic_solid: 'Liso', tl_ic_c1: 'Color 1', tl_ic_c2: 'Color 2',
@@ -66,7 +66,7 @@ CS.i18n.add('es', {
   tl_qr_too_long: 'Es demasiado texto para un código QR. Acórtalo o baja la resistencia a L.',
   tl_qr_inverted: 'Los puntos deben ser más oscuros que el fondo; muchas cámaras no leen códigos invertidos.',
   tl_qr_low_contrast: 'Poco contraste entre puntos y fondo: puede que no se lea.', tl_qr_margin: 'Deja al menos 2 de margen para que las cámaras lo encuentren.',
-  tl_qr_save: 'Guardar imagen', tl_qr_copy: 'Copiar contenido',
+  tl_qr_preview: 'Vista previa del código QR', tl_qr_save: 'Guardar imagen', tl_qr_copy: 'Copiar contenido',
 
   /* JSON */
   tl_js_empty: 'Pega o escribe tus datos JSON', tl_js_valid: 'JSON correcto', tl_js_invalid: 'Hay un error', tl_js_at: 'línea {line}, columna {col}',

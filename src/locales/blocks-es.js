@@ -6,6 +6,7 @@ CS.i18n.add('es', {
   blk_intro_p2: 'Di qué debe pasar', blk_intro_p2b: 'Cambia textos, cuenta puntos, suena, guarda, envía al chat. Más de 300 bloques.',
   blk_intro_p3: 'Mira el código', blk_intro_p3b: 'Studio escribe el JavaScript por ti en vivo. Ábrelo cuando quieras dar el salto.',
   blk_start: 'Empezar con bloques', blk_started: 'Listo: los bloques escriben {file}', blk_intro_note: 'Los bloques escribirán el archivo {file}.',
+  blk_start_overwrite_title: '¿Reemplazar {file}?', blk_start_overwrite_body: 'Ese archivo ya tiene código escrito por ti. Al empezar con bloques se reemplazará por el código que generen los bloques y el contenido actual se perderá.', blk_start_overwrite_ok: 'Reemplazarlo',
   blk_live: 'En vivo · {file}', blk_paused: 'En pausa · {file}', blk_view_js: 'Ver JS',
   blk_paused_title: 'Los bloques están en pausa', blk_paused_body: 'Editaste {file} a mano, así que los bloques ya no lo sobrescriben. Puedes reemplazarlo con lo que dicen los bloques o seguir solo con tu código.',
   blk_keep_code: 'Seguir con mi código', blk_overwrite: 'Reemplazar con bloques', blk_overwritten: '{file} vuelve a seguir a los bloques',
@@ -29,7 +30,7 @@ CS.i18n.add('es', {
   blk_new_touch: 'Al poner el dedo en', blk_new_touch_sub: 'Para dibujar o juegos: da la posición x, y', blk_new_update: 'Al recibir datos de otros', blk_new_update_sub: 'Lo que envían las personas del chat (webxdc)',
   blk_new_fn: 'Nueva función', blk_new_fn_sub: 'Un grupo de bloques con nombre para reutilizar',
   blk_ids_in_page: 'Elementos de tu página', blk_id_hint: 'Si no existe todavía, Studio lo crea en index.html por ti.',
-  blk_add_block: 'Añadir bloque', blk_add_first: 'Añade el primer bloque', blk_add_inside: 'Añadir dentro', blk_insert_here: 'Insertar un bloque aquí', blk_else: 'Si no',
+  blk_add_block: 'Añadir bloque', blk_add_first: 'Añade el primer bloque', blk_add_inside: 'Añadir dentro', blk_insert_here: 'Insertar un bloque aquí', blk_else: 'Si no', blk_catch: 'Si falla',
   blk_move: 'Mover', blk_move_hint: 'Toca dónde quieres colocar el bloque', blk_move_here: 'Mover aquí', blk_up: 'Subir', blk_down: 'Bajar',
   blk_edit: 'Editar', blk_see_line: 'Ver su JavaScript', blk_removed: 'Bloque borrado', blk_unknown: 'Bloque desconocido: {type}', blk_incomplete: 'Faltan datos',
   blk_val_of: 'valor de #{id}',
@@ -42,6 +43,7 @@ CS.i18n.add('es', {
   blk_r_id: 'Elige un elemento (#id) válido.', blk_r_name: 'Elige o crea una variable.', blk_r_value: 'Falta el valor.', blk_r_ms: 'El tiempo debe ser un número de milisegundos.',
   blk_r_range: 'Revisa los números: el rango no es válido.', blk_r_times: 'Indica cuántas veces, con un número.', blk_r_fn: 'Elige una función.', blk_r_key: 'Escribe una clave sencilla (letras, números, . - _).',
   blk_r_unknown: 'Este bloque no existe en esta versión.', blk_r_params: 'Completa los campos de arriba.',
+  blk_r_name_collision: 'Ese nombre ya lo usa una variable, función, temporizador o ayudante. Renombra uno de ellos.',
   blk_code_title: 'Tu código JavaScript', blk_code_sub: '{file} · {n} líneas', blk_code_tip: 'Esto es exactamente lo que hacen tus bloques. Léelo con calma: cada evento es una sección con su comentario.',
   blk_open_in_code: 'Abrir en Código', blk_placeholders: 'Añadido a index.html: {ids}'
 });

@@ -12,9 +12,16 @@
   CS.use = function (name) {
     const entry = registry.get(name);
     if (!entry) throw new Error('unknown module: ' + name);
-    if (!entry.ready) {
-      entry.ready = true;
+    if (entry.ready) return entry.value;
+    /* A circular dependency is an error, not a silent undefined; a factory
+       that throws is not marked ready, so a later use retries (A-22). */
+    if (entry.loading) throw new Error('circular module dependency: ' + name);
+    entry.loading = true;
+    try {
       entry.value = entry.factory(CS.use);
+      entry.ready = true;
+    } finally {
+      entry.loading = false;
     }
     return entry.value;
   };

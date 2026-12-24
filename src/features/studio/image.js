@@ -45,7 +45,7 @@
       img: init.img, preset: 'none', adj: {}, undo: [], redo: [], link: init.link || null, name: init.name || 'image',
       ext: init.ext || 'png', dirty: false, mode: 'adjust', slider: 'brightness', aspect: 0, crop: null, compare: false, lockRatio: true
     };
-    const canvas = h('canvas', { class: 'im-canvas checker' });
+    const canvas = h('canvas', { class: 'im-canvas checker', role: 'img', 'aria-label': t('im_canvas') });
     const overlay = h('div', { class: 'im-crop', hidden: true });
     const compareBtn = h('button', { type: 'button', class: 'btn btn-ghost px-float-btn im-compare', title: t('im_compare'), 'aria-label': t('im_compare') }, icon('eye'));
     const stage = h('div', { class: 'im-stage' }, h('div', { class: 'im-frame' }, canvas, overlay), h('div', { class: 'px-floats' }, compareBtn));

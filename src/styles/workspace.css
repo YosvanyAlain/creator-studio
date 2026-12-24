@@ -25,12 +25,12 @@ html.kb-open .ws-tabs { display: none; }
 .file-chips, .kb-sug, .kb-sym { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .file-chips::-webkit-scrollbar, .kb-sug::-webkit-scrollbar, .kb-sym::-webkit-scrollbar { display: none; }
 .file-chips { display: flex; gap: 6px; flex: 1; min-width: 0; }
-.file-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px 6px 10px; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--text-2);
+.file-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 8px 6px 10px; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--text-2);
   background: var(--surface-2); border: 1px solid transparent; flex: none; max-width: 200px; }
 .file-chip span:not(.file-chip-x) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-chip .ic { width: 16px; height: 16px; flex: none; }
 .file-chip.on { background: var(--surface); color: var(--text); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
-.file-chip-x { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; color: var(--text-3); }
+.file-chip-x { display: inline-grid; place-items: center; width: 32px; height: 32px; margin: -4px -4px -4px 0; border-radius: 8px; color: var(--text-3); }
 .file-chip-x .ic { width: 14px; height: 14px; }
 .file-chip-x:hover { background: var(--surface-3); color: var(--text); }
 .code-top-btn { flex: none; }

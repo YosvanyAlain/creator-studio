@@ -97,7 +97,7 @@
     const S = Object.assign({ shape: 'full', mode: 'gradient', c1: BACKS[0][0], c2: BACKS[0][1], angle: 135, kind: 'icon', icon: 'cube', text: 'A', fg: '#ffffff', scale: 58, stroke: 1.8, shine: true, depth: false, spark: false },
       CS.settings.get('tool_icon') || {});
     if (params.name && !CS.settings.get('tool_icon')) { S.kind = 'text'; S.text = String(params.name).trim().slice(0, 1).toUpperCase() || 'A'; }
-    const canvas = h('canvas', { class: 'tl-icon-canvas', width: SIZE, height: SIZE });
+    const canvas = h('canvas', { class: 'tl-icon-canvas', width: SIZE, height: SIZE, role: 'img', 'aria-label': t('tl_ic_preview') });
     const mini = [h('img', { class: 'tl-icon-mini s64', alt: '' }), h('img', { class: 'tl-icon-mini s40', alt: '' })];
     const bubbleIcon = h('img', { class: 'tl-bubble-icon', alt: '' });
     let token = 0;

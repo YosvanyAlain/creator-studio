@@ -1,4 +1,10 @@
-/* Lesson player: one step at a time, check/continue footer, and a celebration screen at the end. */
+/* Lesson player: one step at a time, resumable progress, back/forward over
+   seen steps, tappable step segments, and a celebration screen at the end.
+
+   Scoring rule: the first checked attempt at each scored step is the one
+   that counts (stored per step in the saved session). Going back, resuming
+   or re-answering a counted step is review practice and never re-counts
+   asked/right, so navigation cannot inflate or erase the score. */
 'use strict';
 (function () {
   const CS = globalThis.CS;
@@ -15,24 +21,59 @@
     if (!lesson) return ui.empty({ icon: 'learn', title: t('ls_missing'), action: ui.button({ label: t('tab_learn'), onClick: () => router.switchTab('learn') }) });
     const track = CS.learn.trackOf(lesson);
     const steps = lesson.steps;
-    const S = session = { lesson, idx: 0, right: 0, asked: 0, finished: false, step: null, tried: false, phase: 'answer' };
+    const saved = CS.learn.progress(lesson.id);
+    const S = session = {
+      lesson, idx: saved ? saved.idx : 0, max: saved ? saved.max : 0,
+      ans: saved ? Object.assign({}, saved.ans) : {},
+      right: saved ? saved.right : 0, asked: saved ? saved.asked : 0,
+      finished: false, step: null, phase: 'answer'
+    };
+    const counted = (i) => Object.prototype.hasOwnProperty.call(S.ans, i);
 
-    const bar = h('div', { class: 'ls-bar' }, steps.map(() => h('span', { class: 'ls-seg' }, h('i'))));
-    const counter = h('span', { class: 'ls-count' });
+    const segs = steps.map((def, i) => h('button', {
+      type: 'button', class: 'ls-seg', dataset: { step: String(i) },
+      onclick: () => goTo(i)
+    }, h('i', {}, h('b'))));
+    const bar = h('div', { class: 'ls-bar', role: 'group', 'aria-label': t('ls_steps_nav') }, segs);
+    const counter = h('span', { class: 'ls-count', 'aria-hidden': 'true' });
+    const restartBtn = ui.iconButton('rotate', t('ls_restart'), () => restart(), { class: 'ls-restart' });
     const top = h('header', { class: 'ls-top' },
       ui.iconButton('close', t('close'), () => router.back(), { class: 'ls-close' }),
       h('div', { class: 'ls-progress' }, bar),
-      counter);
+      counter, restartBtn);
     const body = h('main', { class: 'ls-body' });
-    const feedback = h('div', { class: 'ls-feedback', hidden: true });
+    const live = h('div', { class: 'sr-only', 'aria-live': 'polite', role: 'status' });
+    const feedback = h('div', { class: 'ls-feedback', hidden: true, 'aria-live': 'polite', role: 'status' });
+    const backBtn = ui.iconButton('chevronLeft', t('ls_prev'), () => goTo(S.idx - 1), { class: 'ls-back' });
     const primary = ui.button({ label: t('ls_continue'), variant: 'primary', size: 'lg', block: true, onClick: () => onPrimary() });
     const skip = ui.button({ label: t('ls_skip'), variant: 'ghost', onClick: () => advance() });
-    const foot = h('footer', { class: 'ls-foot' }, feedback, h('div', { class: 'ls-foot-row' }, skip, primary));
-    const root = h('div', { class: ['ls', 'tscope-' + (track ? track.tint : 'indigo')] }, top, body, foot);
+    const foot = h('footer', { class: 'ls-foot' }, feedback, h('div', { class: 'ls-foot-row' }, backBtn, skip, primary));
+    const root = h('div', { class: ['ls', 'tscope-' + (track ? track.tint : 'indigo')] }, top, body, live, foot);
+
+    /* Persist the session after every move/answer, so leaving at any point
+       (close button, tab switch, app closed) resumes exactly here. */
+    function save() {
+      if (S.finished) return;
+      const p = CS.learn.saveProgress(lesson.id, { idx: S.idx, max: S.max, ans: S.ans });
+      S.right = p ? p.right : 0;
+      S.asked = p ? p.asked : 0;
+    }
 
     function paintBar() {
-      [...bar.children].forEach((seg, i) => { seg.classList.toggle('done', i < S.idx); seg.classList.toggle('now', i === S.idx); });
-      counter.textContent = (S.idx + 1) + '/' + steps.length;
+      segs.forEach((seg, i) => {
+        const seen = S.finished || i <= S.max;
+        seg.classList.toggle('done', seen && i !== S.idx);
+        seg.classList.toggle('now', i === S.idx && !S.finished);
+        seg.classList.toggle('seen-now', i === S.idx && i < S.max);
+        seg.disabled = !seen || S.finished;
+        if (i === S.idx && !S.finished) seg.setAttribute('aria-current', 'step');
+        else seg.removeAttribute('aria-current');
+        seg.setAttribute('aria-label', t('ls_step_of', { n: i + 1, total: steps.length }) +
+          (i === S.idx && !S.finished ? ' · ' + t('ls_step_current') : seen ? ' · ' + t('ls_step_seen') : ''));
+      });
+      counter.textContent = S.finished ? '' : (S.idx + 1) + '/' + steps.length;
+      backBtn.disabled = S.finished || S.idx === 0;
+      restartBtn.hidden = S.finished || (S.max === 0 && S.asked === 0);
     }
 
     function setPrimary(label, enabled, kind) {
@@ -42,33 +83,64 @@
       primary.classList.toggle('btn-bad', kind === 'bad');
     }
 
+    /* Ghost button: "Skip" at the frontier, plain "Next" when revisiting a
+       seen step (moving forward without re-answering). */
+    function paintSkip() {
+      skip.querySelector('.btn-label').textContent = S.idx < S.max || counted(S.idx) ? t('ls_next_step') : t('ls_skip');
+    }
+
     function onState() {
       if (S.phase !== 'answer' || !S.step.check) return;
       setPrimary(t('ls_check'), S.step.ready());
     }
 
-    function showStep() {
+    function showStep(dir) {
       if (S.step && S.step.destroy) S.step.destroy();
       const def = steps[S.idx];
       const make = CS.learnUi.STEPS[def.t] || CS.learnUi.STEPS.read;
       S.step = make(def, onState);
       S.phase = 'answer';
-      S.tried = false;
       feedback.hidden = true;
       foot.className = 'ls-foot';
       skip.hidden = !S.step.check;
-      CS.mount(body, h('div', { class: 'ls-step ls-in', dataset: { type: def.t } }, S.step.node));
+      paintSkip();
+      const review = S.step.check && counted(S.idx)
+        ? h('div', { class: 'ls-review' }, CS.icon('checkCircle'), h('span', {}, t('ls_review')))
+        : null;
+      CS.mount(body, h('div', { class: ['ls-step', dir === 'back' ? 'ls-in-back' : 'ls-in'], dataset: { type: def.t } }, review, S.step.node));
       body.scrollTop = 0;
+      live.textContent = t('ls_step_of', { n: S.idx + 1, total: steps.length });
+      save();
       paintBar();
       if (S.step.check) setPrimary(t('ls_check'), S.step.ready());
       else setPrimary(S.idx === steps.length - 1 ? t('ls_finish') : t('ls_continue'), true);
     }
 
+    function goTo(i) {
+      if (S.finished || i < 0 || i > S.max || i === S.idx) return;
+      const dir = i < S.idx ? 'back' : 'fwd';
+      S.idx = i;
+      CS.haptic();
+      showStep(dir);
+    }
+
+    async function restart() {
+      const ok = await ui.confirm({ title: t('ls_restart_title'), message: t('ls_restart_body'), okLabel: t('ls_restart_short') });
+      if (!ok || S.finished) return;
+      CS.learn.clearProgress(lesson.id); /* only this lesson's session */
+      S.idx = 0;
+      S.max = 0;
+      S.ans = {};
+      S.right = 0;
+      S.asked = 0;
+      showStep('back');
+    }
+
     function onPrimary() {
+      if (S.finished) return;
       if (S.phase === 'answer' && S.step.check) {
         const r = S.step.check();
-        if (!S.tried) { S.asked++; if (r.ok) S.right++; }
-        S.tried = true;
+        if (!counted(S.idx)) { S.ans[S.idx] = r.ok ? 1 : 0; save(); paintBar(); }
         showFeedback(r);
         return;
       }
@@ -77,6 +149,8 @@
         S.phase = 'answer';
         feedback.hidden = true;
         foot.className = 'ls-foot';
+        skip.hidden = false;
+        paintSkip();
         setPrimary(t('ls_check'), S.step.ready());
         return;
       }
@@ -93,22 +167,28 @@
       feedback.hidden = false;
       skip.hidden = true;
       if (ok) { S.phase = 'next'; setPrimary(S.idx === steps.length - 1 ? t('ls_finish') : t('ls_continue'), true, 'ok'); }
-      else { S.phase = 'retry'; setPrimary(t('ls_retry'), true, 'bad'); skip.hidden = false; }
+      else { S.phase = 'retry'; setPrimary(t('ls_retry'), true, 'bad'); skip.hidden = false; paintSkip(); }
     }
 
     function advance() {
-      if (S.idx < steps.length - 1) { S.idx++; showStep(); return; }
+      if (S.finished) return;
+      if (S.idx < steps.length - 1) {
+        S.idx++;
+        if (S.idx > S.max) S.max = S.idx;
+        showStep('fwd');
+        return;
+      }
       finish();
     }
 
     function finish() {
+      if (S.finished) return; /* footer handlers must never complete twice */
       if (S.step && S.step.destroy) S.step.destroy();
       S.finished = true;
       const res = CS.learn.complete(lesson.id, { right: S.right, asked: S.asked });
       paintBar();
-      [...bar.children].forEach((seg) => seg.classList.add('done'));
-      counter.textContent = '';
       CS.mount(body, celebrate(lesson, track, res, S));
+      body.scrollTop = 0;
       foot.className = 'ls-foot is-end';
       feedback.hidden = true;
       skip.hidden = true;
@@ -127,7 +207,7 @@
       }
     }
 
-    requestAnimationFrame(showStep);
+    requestAnimationFrame(() => showStep());
     return root;
   }
 
@@ -158,13 +238,11 @@
     tab: 'learn', noAppbar: true, immersive: true, flush: true,
     title: (p) => { const l = CS.learn.lesson(p.id); return l ? L(l.title) : t('tab_learn'); },
     render,
+    /* Progress is saved on every step, so leaving never loses anything:
+       no confirmation, just clean up the step (e.g. a live playground). */
     leave: async () => {
       const S = session;
       if (!S) return true;
-      if (!S.finished && S.idx > 0) {
-        const ok = await ui.confirm({ title: t('ls_leave_title'), message: t('ls_leave_body'), okLabel: t('ls_leave'), danger: true });
-        if (!ok) return false;
-      }
       if (S.step && S.step.destroy) S.step.destroy();
       session = null;
       return true;

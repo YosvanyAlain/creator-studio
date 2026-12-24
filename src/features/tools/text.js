@@ -69,20 +69,23 @@
   }
 
   function renderRegex() {
-    const S = Object.assign({ src: RECIPES[0].src, flags: 'g', text: t('tl_rx_sample') }, CS.settings.get('tool_regex') || {});
-    const status = h('div', { class: 'tl-status' });
+    /* Pattern and text are never persisted: a catastrophic pattern must not re-run on open. */
+    const saved = CS.settings.get('tool_regex') || {};
+    const S = { src: RECIPES[0].src, flags: String(saved.flags || 'g').replace(/[^gims]/g, '') || 'g', text: t('tl_rx_sample') };
+    const status = h('div', { class: 'tl-status', 'aria-live': 'polite' });
     const marked = h('div', { class: 'tl-rx-marked' });
     const list = h('div', { class: 'tl-rx-list' });
     const tokens = h('div', { class: 'tl-rx-tokens' });
     const code = TL.codeBox({ title: t('tl_rx_code'), lang: 'js' });
-    const patternInput = ui.input({ value: S.src, mono: true, onInput: (v) => { S.src = String(v); run(); } });
+    const patternInput = ui.input({ value: S.src, mono: true, onInput: (v) => { S.src = String(v); schedule(); } });
     const flagsHost = h('div', { class: 'tl-chips' });
-    const textArea = ui.input({ value: S.text, multiline: true, rows: 5, onInput: (v) => { S.text = String(v); run(); } });
+    const textArea = ui.input({ value: S.text, multiline: true, rows: 5, max: 5000, onInput: (v) => { S.text = String(v).slice(0, 5000); schedule(); } });
     const drawFlags = () => CS.mount(flagsHost, ['g', 'i', 'm', 's'].map((f) => ui.chip(f + ' · ' + t('tl_rx_f_' + f), { active: S.flags.includes(f), onClick: () => {
       S.flags = S.flags.includes(f) ? S.flags.replace(f, '') : S.flags + f; drawFlags(); run();
     } })));
+    const schedule = CS.util.debounce(() => run(), 150);
     function run() {
-      CS.settings.set('tool_regex', S);
+      CS.settings.set('tool_regex', { flags: S.flags });
       const esc = CS.util.escapeHtml;
       CS.mount(tokens, explain(S.src).map((tok) => h('div', { class: 'tl-rx-token' }, h('code', {}, tok.text), h('span', {}, t(tok.key, tok.vars || {})))));
       let rx;

@@ -6,6 +6,8 @@ CS.i18n.add('en', {
   lr_level_n: 'Level {n}', lr_xp_to: '{xp} of {next} XP', lr_xp_max: '{xp} XP · top level',
   lr_streak_one: 'day', lr_streak_other: 'days', lr_streak_short: 'streak', lr_lessons: 'lessons', lr_medals: 'medals',
   lr_continue: 'Continue', lr_start: 'Start here', lr_tracks: 'Tracks', lr_lookup: 'Look it up',
+  lr_resume: 'Pick up where you left off', lr_resume_short: 'Resume', lr_doing: 'in progress',
+  lr_step_of: 'Step {n} of {total}', lr_step_short: 'Step {n}/{total}',
   lr_track_n: '{done} of {total} lessons', lr_track_done: 'Track complete', lr_done: 'completed',
   lr_min: '{n} min', lr_steps: '{n} steps', lr_challenges_one: '{n} challenge', lr_challenges_other: '{n} challenges', lr_go: 'Start',
   lr_look_reference: 'Reference', lr_look_reference_sub: 'HTML, CSS, JS, webxdc and blocks',
@@ -35,7 +37,11 @@ CS.i18n.add('en', {
   ls_live: 'Live', ls_reload: 'Restart', ls_save_app: 'Save as app', ls_saved_app: 'Saved to My apps', ls_try_app: 'Lesson example',
   ls_score: 'correct', ls_correct: 'challenges', ls_end_title: 'Lesson complete!', ls_end_perfect: 'Perfect, no mistakes!',
   ls_end_sub: 'You finished \u201c{lesson}\u201d.', ls_next_lesson: 'Next lesson', ls_back_path: 'Back to the track',
-  ls_leave_title: 'Leave the lesson?', ls_leave_body: 'You will lose your progress in this lesson. You can start it again any time.', ls_leave: 'Leave',
+  ls_prev: 'Previous step', ls_next_step: 'Next',
+  ls_steps_nav: 'Lesson steps', ls_step_of: 'Step {n} of {total}', ls_step_seen: 'seen', ls_step_current: 'current',
+  ls_review: 'Review · score unchanged',
+  ls_restart: 'Restart lesson', ls_restart_short: 'Restart', ls_restart_title: 'Restart this lesson?',
+  ls_restart_body: 'You will start again from step 1. Your XP and medals stay.',
 
   /* Reference */
   rf_search: 'Search the reference', rf_count_one: '{n} entry', rf_count_other: '{n} entries', rf_related: 'Learn more',
@@ -57,6 +63,15 @@ CS.i18n.add('en', {
   ts_area_test: 'While testing', ts_area_sync: 'Sharing data', ts_area_look: 'Looks', ts_area_files: 'Files and publishing',
 
   /* Search */
+  rf_favs: 'Favorites', rf_recent: 'Recent', rf_kind_block: 'Block',
+  rf_fav_add: 'Add to favorites', rf_fav_remove: 'Remove from favorites',
+  rf_fav_added: 'Saved to favorites', rf_fav_removed: 'Removed from favorites',
+  rf_copy_name: 'Copy name', rf_copy_example: 'Copy example',
+  rf_try: 'Try it', rf_try_title: 'Preview', rf_try_note: 'Runs here, with no internet.',
+  rf_try_demo: 'Sample text', rf_try_tap: 'Tap me', rf_try_out: 'Output', rf_try_none: 'No output yet.',
+  rf_glossary: 'In the glossary: {term}', rf_in_ref: 'See in the reference: {name}',
+  rf_more_one: 'Show 1 more', rf_more_other: 'Show {n} more', rf_showing: '{shown} of {n}',
+  rf_clear_recent: 'Clear recent',
   srch_ph: 'Search apps, lessons, code\u2026', srch_ph_learn: 'Search lessons, code, words\u2026', srch_title_learn: 'Search Learn',
   srch_recent: 'Recent searches', srch_try: 'Try',
   srch_hint: 'Find your apps, lessons, the reference, blocks and tools from here.',

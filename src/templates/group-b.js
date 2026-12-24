@@ -59,7 +59,7 @@
         'app.js': String.raw`${X('/* Gastos: saldo = lo que pagaste − tu parte. Los saldos negativos pagan a los positivos. */', '/* Expenses: balance = what you paid − your share. Negative balances pay positive ones. */')}
 const TX = ${kit.js(TX)};
 const CUR = ${kit.js(String(v.currency || '$').slice(0, 4))};
-${kit.helpers(l, ['$', 'me', 'avatar', 'uid'])}
+${kit.helpers(l, ['$', 'me', 'avatar', 'uid', 'onUpdate'])}
 
 const people = new Map();
 const expenses = new Map();
@@ -67,7 +67,7 @@ const money = (n) => CUR + ' ' + (Math.round(n * 100) / 100).toLocaleString(unde
 
 function apply(p) {
   people.set(p.addr, p.name);
-  if (p.type === 'add') expenses.set(p.id, p);
+  if (p.type === 'add' && Number.isFinite(p.amount)) expenses.set(p.id, p);
   if (p.type === 'delete' && expenses.has(p.id) && expenses.get(p.id).addr === p.addr) expenses.delete(p.id);
 }
 
@@ -126,7 +126,7 @@ $('form').addEventListener('submit', (event) => {
 });
 $('join').onclick = () => window.webxdc.sendUpdate({ payload: { type: 'join', addr: me.addr, name: me.name } }, '');
 
-window.webxdc.setUpdateListener((update) => { apply(update.payload); render(); });
+onUpdate((p) => { apply(p); render(); });
 render();
 `
       };
@@ -177,7 +177,7 @@ render();
         'app.js': String.raw`${X('/* Lista de compras: los primeros elementos vienen de START; el resto llega por actualizaciones. */', '/* Shopping list: the first items come from START; the rest arrive as updates. */')}
 const TX = ${kit.js(TX)};
 const START = ${kit.js(kit.lines(v.items).slice(0, 30))};
-${kit.helpers(l, ['$', 'me', 'esc', 'uid'])}
+${kit.helpers(l, ['$', 'me', 'esc', 'uid', 'onUpdate'])}
 
 const items = new Map(START.map((text, i) => ['start-' + i, { id: 'start-' + i, text, by: '', done: false }]));
 
@@ -185,7 +185,7 @@ function apply(p) {
   if (p.type === 'add') items.set(p.id, { id: p.id, text: p.text, by: p.name, done: false });
   const it = items.get(p.id);
   if (p.type === 'tick' && it) it.done = p.done;
-  if (p.type === 'remove') p.ids.forEach((id) => items.delete(id));
+  if (p.type === 'remove' && Array.isArray(p.ids)) p.ids.forEach((id) => items.delete(id));
 }
 
 function render() {
@@ -218,7 +218,7 @@ $('clear').onclick = () => {
   if (ids.length) window.webxdc.sendUpdate({ payload: { type: 'remove', ids } }, '');
 };
 
-window.webxdc.setUpdateListener((update) => { apply(update.payload); render(); });
+onUpdate((p) => { apply(p); render(); });
 render();
 `
       };
@@ -275,7 +275,7 @@ render();
         'app.js': String.raw`${X('/* Evento: guardamos la última respuesta de cada persona y la agrupamos. */', '/* Event: we keep each person’s latest answer and group them. */')}
 const TX = ${kit.js(TX)};
 const LABEL = { yes: '✅ ' + TX.yes, maybe: '🤔 ' + TX.maybe, no: '❌ ' + TX.no };
-${kit.helpers(l, ['$', 'me', 'avatar'])}
+${kit.helpers(l, ['$', 'me', 'avatar', 'onUpdate'])}
 
 const answers = new Map();
 
@@ -304,7 +304,7 @@ function send(answer) {
 document.querySelectorAll('.answers button').forEach((b) => { b.onclick = () => send(b.dataset.a); });
 $('note').addEventListener('change', () => { const mine = answers.get(me.addr); if (mine) send(mine.answer); });
 
-window.webxdc.setUpdateListener((update) => { answers.set(update.payload.addr, update.payload); render(); });
+onUpdate((p) => { answers.set(p.addr, p); render(); });
 render();
 `
       };

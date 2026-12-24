@@ -6,6 +6,8 @@ CS.i18n.add('es', {
   lr_level_n: 'Nivel {n}', lr_xp_to: '{xp} de {next} XP', lr_xp_max: '{xp} XP · nivel máximo',
   lr_streak_one: 'día', lr_streak_other: 'días', lr_streak_short: 'racha', lr_lessons: 'lecciones', lr_medals: 'medallas',
   lr_continue: 'Continuar', lr_start: 'Empieza aquí', lr_tracks: 'Rutas', lr_lookup: 'Consulta',
+  lr_resume: 'Sigue donde ibas', lr_resume_short: 'Seguir', lr_doing: 'en curso',
+  lr_step_of: 'Paso {n} de {total}', lr_step_short: 'Paso {n}/{total}',
   lr_track_n: '{done} de {total} lecciones', lr_track_done: 'Ruta completada', lr_done: 'completada',
   lr_min: '{n} min', lr_steps: '{n} pasos', lr_challenges_one: '{n} reto', lr_challenges_other: '{n} retos', lr_go: 'Empezar',
   lr_look_reference: 'Referencia', lr_look_reference_sub: 'HTML, CSS, JS, webxdc y bloques',
@@ -35,7 +37,11 @@ CS.i18n.add('es', {
   ls_live: 'En vivo', ls_reload: 'Reiniciar', ls_save_app: 'Guardar como app', ls_saved_app: 'Guardado en Mis apps', ls_try_app: 'Ejemplo de lección',
   ls_score: 'aciertos', ls_correct: 'retos', ls_end_title: '¡Lección completada!', ls_end_perfect: '¡Perfecto, sin fallos!',
   ls_end_sub: 'Terminaste «{lesson}».', ls_next_lesson: 'Siguiente lección', ls_back_path: 'Volver a la ruta',
-  ls_leave_title: '¿Salir de la lección?', ls_leave_body: 'Perderás el avance de esta lección. Podrás empezarla de nuevo cuando quieras.', ls_leave: 'Salir',
+  ls_prev: 'Paso anterior', ls_next_step: 'Siguiente',
+  ls_steps_nav: 'Pasos de la lección', ls_step_of: 'Paso {n} de {total}', ls_step_seen: 'visto', ls_step_current: 'actual',
+  ls_review: 'Repaso · no cambia tu puntuación',
+  ls_restart: 'Reiniciar lección', ls_restart_short: 'Reiniciar', ls_restart_title: '¿Reiniciar esta lección?',
+  ls_restart_body: 'Empezarás desde el paso 1. Tu XP y tus medallas se quedan.',
 
   /* Reference */
   rf_search: 'Buscar en la referencia', rf_count_one: '{n} entrada', rf_count_other: '{n} entradas', rf_related: 'Aprende más',
@@ -57,6 +63,15 @@ CS.i18n.add('es', {
   ts_area_test: 'Al probar', ts_area_sync: 'Al compartir datos', ts_area_look: 'Aspecto', ts_area_files: 'Archivos y publicación',
 
   /* Search */
+  rf_favs: 'Favoritos', rf_recent: 'Recientes', rf_kind_block: 'Bloque',
+  rf_fav_add: 'Marcar favorito', rf_fav_remove: 'Quitar favorito',
+  rf_fav_added: 'Guardado en favoritos', rf_fav_removed: 'Quitado de favoritos',
+  rf_copy_name: 'Copiar nombre', rf_copy_example: 'Copiar ejemplo',
+  rf_try: 'Probar', rf_try_title: 'Vista previa', rf_try_note: 'Se ejecuta aquí, sin internet.',
+  rf_try_demo: 'Texto de ejemplo', rf_try_tap: 'Tócame', rf_try_out: 'Salida', rf_try_none: 'Sin salida todavía.',
+  rf_glossary: 'En el glosario: {term}', rf_in_ref: 'Ver en la referencia: {name}',
+  rf_more_one: 'Mostrar 1 más', rf_more_other: 'Mostrar {n} más', rf_showing: '{shown} de {n}',
+  rf_clear_recent: 'Borrar recientes',
   srch_ph: 'Busca apps, lecciones, código…', srch_ph_learn: 'Busca lecciones, código, palabras…', srch_title_learn: 'Buscar en Aprender',
   srch_recent: 'Búsquedas recientes', srch_try: 'Prueba con',
   srch_hint: 'Encuentra tus apps, lecciones, la referencia, los bloques y las herramientas desde aquí.',

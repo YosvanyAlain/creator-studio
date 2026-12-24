@@ -1,5 +1,5 @@
 /* Create: hub, template gallery, live customizer and wizard. */
-.tscope-slate { --tc: var(--tint-slate); --tc-bg: var(--tint-slate-bg); --tc-g: linear-gradient(135deg, #8a94a8, #3f4759); }
+.tscope-slate { --tc: var(--tint-slate); --tc-bg: var(--tint-slate-bg); --tc-g: linear-gradient(135deg, #6b768c, #3f4759); }
 
 .cr-hub { display: flex; flex-direction: column; gap: 4px; padding-bottom: 24px; }
 .cr-sub { color: var(--text-2); font-size: 13.5px; margin: 2px 0 0; }
@@ -7,13 +7,13 @@
 /* Wizard banner */
 .cr-wizard { position: relative; overflow: hidden; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'art text' 'go go'; gap: 12px 14px; align-items: center;
   text-align: start; padding: 16px; border: 0; border-radius: var(--r-xl); color: #fff; cursor: pointer; margin-bottom: 8px;
-  background: radial-gradient(120% 140% at 100% 0%, rgba(255, 214, 107, .35), transparent 50%), linear-gradient(135deg, #7268ff, #3626b8); box-shadow: var(--shadow-2); }
+  background: radial-gradient(120% 140% at 100% 0%, rgba(255, 214, 107, .35), transparent 50%), linear-gradient(135deg, #5a4ff0, #3626b8); box-shadow: var(--shadow-2); }
 .cr-wizard::after { content: ''; position: absolute; width: 180px; height: 180px; right: -60px; bottom: -90px; border-radius: 50%; background: rgba(255, 255, 255, .08); }
 .cr-wizard-art { grid-area: art; width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; background: rgba(255, 255, 255, .18); color: #ffd66b; }
 .cr-wizard-art svg { width: 26px; height: 26px; }
 .cr-wizard-text { grid-area: text; display: flex; flex-direction: column; gap: 2px; }
 .cr-wizard-text b { font-size: 17px; }
-.cr-wizard-text small { font-size: 13.5px; opacity: .85; }
+.cr-wizard-text small { font-size: 13.5px; opacity: .95; }
 .cr-wizard-go { grid-area: go; position: relative; z-index: 1; justify-self: start; display: inline-flex; align-items: center; gap: 4px; padding: 8px 12px 8px 14px; border-radius: 99px;
   background: #fff; color: #3626b8; font-weight: 700; font-size: 14px; }
 .cr-wizard-go svg { width: 16px; height: 16px; }

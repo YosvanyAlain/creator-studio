@@ -26,6 +26,9 @@
     let drawerTab = 'console';
     let drawerOpen = false;
     let errors = 0;
+    let suspended = false;
+    const savedSrcdoc = new Map();
+    const pendingChat = [];
 
     const stage = h('div', { class: 'sim-stage' });
     const drawer = h('div', { class: 'sim-drawer' });
@@ -119,6 +122,11 @@
           multi ? h('div', { class: 'sim-device-head' }, h('span', { class: 'sim-dot tint-' + person.tint }, person.name[0]), h('span', {}, person.name)) : null,
           h('div', { class: 'sim-screen' }, frame));
       }));
+      /* A reload/navigate landing while suspended must not resurrect
+         running iframes behind another tab. */
+      if (suspended) frames.forEach((frame) => {
+        if (frame.srcdoc) { savedSrcdoc.set(frame, frame.srcdoc); frame.srcdoc = ''; }
+      });
     }
 
     function log(level, text, extra) {
@@ -190,6 +198,9 @@
     }
 
     function chatPreview(e) {
+      /* While another tab is showing, queue the sheet instead of opening
+         it over Blocks/Code; it appears when Test is shown again. */
+      if (suspended) { pendingChat.push(e); return; }
       const m = e.message || {};
       log('sys', t('sim_chat_log', { what: m.name || m.text || '…' }), e);
       ui.sheet({ title: t('sim_chat_title'), subtitle: t('sim_chat_sub'), body: h('div', { class: 'stack' },
@@ -203,10 +214,38 @@
       } })] : [] });
     }
 
+    /* Suspend the simulation while another tab is showing. The sim engine
+       has no pause message, so each peer iframe's srcdoc is saved and
+       cleared: that unloads the app (timers, audio and game loop stop).
+       On return the srcdoc is restored and the app boots again; sim-side
+       state (updates, localStorage) lives in the parent and is kept, but
+       in-memory variables inside the app reset, like a reload. */
+    function suspend() {
+      if (!sim || suspended) return;
+      suspended = true;
+      (sim.frames || []).forEach((frame) => {
+        if (frame.srcdoc) { savedSrcdoc.set(frame, frame.srcdoc); frame.srcdoc = ''; }
+      });
+    }
+    function resume() {
+      if (!suspended) return;
+      suspended = false;
+      savedSrcdoc.forEach((doc, frame) => { frame.srcdoc = doc; });
+      savedSrcdoc.clear();
+      while (pendingChat.length) chatPreview(pendingChat.shift());
+    }
+
     const off = CS.bus.on('file-changed', (e) => { if (e && e.project === p) dirty = true; });
     return {
-      onShow() { if (dirty || !sim) start(); },
-      onHide() {},
+      onShow() {
+        if (dirty || !sim) {
+          suspended = false;
+          savedSrcdoc.clear();
+          start();
+          while (pendingChat.length) chatPreview(pendingChat.shift());
+        } else resume();
+      },
+      onHide() { suspend(); },
       unmount() { off(); if (sim) sim.destroy(); sim = null; }
     };
   }

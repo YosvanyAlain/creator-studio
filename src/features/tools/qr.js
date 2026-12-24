@@ -10,10 +10,11 @@
   const wifiEscape = (s) => String(s || '').replace(/([\\;,:"])/g, '\\$1');
 
   function render(ctx) {
+    /* Wi-Fi name/password are never persisted; forcing them empty also purges older stored values. */
     const S = Object.assign({ kind: 'link', text: 'https://webxdc.org', ssid: '', pass: '', sec: 'WPA', mail: '', subject: '', level: 'M', style: 'square', dark: '#111827', light: '#ffffff', margin: 3 },
-      CS.settings.get('tool_qr') || {});
+      CS.settings.get('tool_qr') || {}, { ssid: '', pass: '' });
     if (ctx.params && ctx.params.text) { S.kind = 'text'; S.text = String(ctx.params.text); }
-    const canvas = h('canvas', { class: 'tl-qr-canvas' });
+    const canvas = h('canvas', { class: 'tl-qr-canvas', role: 'img', 'aria-label': t('tl_qr_preview') });
     const info = h('div', { class: 'tl-qr-info' });
     const warn = h('div', { class: 'tl-warn', hidden: true });
     const errorBox = h('div', { class: 'tl-qr-error', hidden: true }, icon('alertTriangle'), h('span', {}, t('tl_qr_too_long')));
@@ -25,8 +26,12 @@
       return S.text;
     };
     let current = null;
+    let saveBtn = null;
     function update() {
-      CS.settings.set('tool_qr', S);
+      const stored = Object.assign({}, S);
+      delete stored.pass;
+      delete stored.ssid;
+      CS.settings.set('tool_qr', stored);
       const text = content();
       errorBox.hidden = true;
       try {
@@ -40,6 +45,7 @@
         errorBox.hidden = false;
         info.textContent = '';
       }
+      if (saveBtn) saveBtn.disabled = !current;
       const ratio = C.contrast(S.dark, S.light);
       const inverted = C.luminance(S.dark) > C.luminance(S.light);
       warn.hidden = !(ratio < 4 || inverted || S.margin < 2);
@@ -47,7 +53,7 @@
     }
     function drawFields() {
       const text = (key, label, opts) => ui.field(label, ui.input(Object.assign({ value: S[key], onInput: (v) => { S[key] = String(v); update(); } }, opts || {})));
-      if (S.kind === 'wifi') CS.mount(fields, text('ssid', t('tl_qr_ssid')), text('pass', t('tl_qr_pass')),
+      if (S.kind === 'wifi') CS.mount(fields, text('ssid', t('tl_qr_ssid')), text('pass', t('tl_qr_pass'), { type: 'password' }),
         ui.field(t('tl_qr_sec'), ui.segmented([{ value: 'WPA', label: 'WPA/WPA2' }, { value: 'WEP', label: 'WEP' }, { value: 'nopass', label: t('tl_qr_open') }], S.sec, (v) => { S.sec = v; update(); })));
       else if (S.kind === 'mail') CS.mount(fields, text('mail', t('tl_qr_mail'), { inputmode: 'email' }), text('subject', t('tl_qr_subject')));
       else CS.mount(fields, ui.field(S.kind === 'link' ? t('tl_qr_link') : t('tl_qr_text'),
@@ -71,13 +77,14 @@
         })
       });
     };
+    saveBtn = ui.button({ label: t('tl_qr_save'), icon: 'save', variant: 'primary', onClick: save });
     drawFields();
     update();
     return h('div', { class: 'tl-stack' },
       h('div', { class: 'tl-qr-stage' }, canvas, errorBox, info),
       warn,
       h('div', { class: 'tl-actions two' },
-        ui.button({ label: t('tl_qr_save'), icon: 'save', variant: 'primary', onClick: save }),
+        saveBtn,
         ui.button({ label: t('tl_qr_copy'), icon: 'copy', variant: 'soft', onClick: () => TL.copy(content()) })),
       TL.panel(t('tl_qr_content'), kinds, fields),
       TL.panel(t('tl_qr_look'),

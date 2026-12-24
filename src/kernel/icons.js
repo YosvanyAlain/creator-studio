@@ -197,7 +197,7 @@
     svg.setAttribute('class', 'ic' + (extra && extra.class ? ' ' + extra.class : ''));
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('focusable', 'false');
-    svg.innerHTML = ICONS[name] || ICONS.help;
+    svg.innerHTML = Object.prototype.hasOwnProperty.call(ICONS, name) ? ICONS[name] : ICONS.help;
     if (extra && extra.size) { svg.style.width = extra.size + 'px'; svg.style.height = extra.size + 'px'; }
     return svg;
   }
@@ -222,6 +222,6 @@
     return svg;
   }
 
-  CS.icons = { icon, mark, names: () => Object.keys(ICONS), has: (n) => n in ICONS };
+  CS.icons = { icon, mark, names: () => Object.keys(ICONS), has: (n) => Object.prototype.hasOwnProperty.call(ICONS, n) };
   CS.icon = icon;
 })();

@@ -28,13 +28,34 @@
   }
 
   function syntaxErrorLine(code) {
-    if (!globalThis.CM6 || !CM6.javascriptLanguage) return 0;
-    try {
-      const tree = CM6.javascriptLanguage.parser.parse(code);
-      let at = -1;
-      tree.iterate({ enter(node) { if (at < 0 && node.type.isError) at = node.from; return at < 0; } });
-      return at < 0 ? 0 : lineOf(code, at);
-    } catch (error) { return 0; }
+    if (globalThis.CM6 && CM6.javascriptLanguage) {
+      try {
+        const tree = CM6.javascriptLanguage.parser.parse(code);
+        let at = -1;
+        tree.iterate({ enter(node) { if (at < 0 && node.type.isError) at = node.from; return at < 0; } });
+        return at < 0 ? 0 : lineOf(code, at);
+      } catch (error) { return 0; }
+    }
+    /* Fallback when the editor bundle is absent: compile (never run) the code.
+       Module syntax is skipped because Function() cannot parse import/export. */
+    if (/^\s*(import|export)\s/m.test(code)) return 0;
+    try { new Function(code); return 0; } catch (error) { return 1; }
+  }
+
+  /* Inline classic/module scripts of an HTML file, with their offset so syntax
+     errors point at the real line in the page (A-15). */
+  function inlineScripts(html) {
+    const out = [];
+    const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+    let m;
+    while ((m = re.exec(html))) {
+      const attrs = m[1] || '';
+      if (/\bsrc\s*=/i.test(attrs)) continue;
+      const type = (/\btype\s*=\s*["']?([^"'\s>]+)/i.exec(attrs) || [])[1];
+      if (type && !/^(module|text\/javascript|application\/javascript)$/i.test(type)) continue;
+      out.push({ code: m[2], index: m.index + m[0].indexOf(m[2]) });
+    }
+    return out;
   }
 
   function addToHead(p, path, tag) {
@@ -71,7 +92,7 @@
     /* Manifest and icon */
     const manifest = p.files['manifest.toml'];
     if (manifest && manifest.kind === 'text') {
-      const m = CS.exporter.parseManifest(manifest.content);
+      const m = CS.exporter && CS.exporter.parseManifest ? CS.exporter.parseManifest(manifest.content) : {};
       if (!m.name) add('warn', 'manifest_no_name', { file: 'manifest.toml', fix: 'manifest-name' });
     }
     if (!p.files['icon.png'] && !p.files['icon.jpg']) add('tip', 'auto_icon');
@@ -94,7 +115,7 @@
       for (const r of htmlRefs(html)) {
         if (/^(data:|blob:|#|javascript:|mailto:)/i.test(r.ref) || !r.ref) continue;
         if (/^(https?:)?\/\//i.test(r.ref)) { add('warn', 'external', { file: path, line: lineOf(html, r.index), vars: { ref: r.ref } }); continue; }
-        const target = CS.sim.resolve(base, r.ref);
+        const target = CS.sim && CS.sim.resolve ? CS.sim.resolve(base, r.ref) : r.ref.replace(/^\.\//, '');
         if (target === 'webxdc.js') continue;
         if (!p.files[target]) add('error', 'missing_file', { file: path, line: lineOf(html, r.index), vars: { ref: r.ref } });
       }
@@ -116,6 +137,11 @@
         if (/\bsetUpdateListener\s*\(/.test(js)) hasListen = true;
         const bad = syntaxErrorLine(raw);
         if (bad) add('error', 'syntax', { file: path, line: bad });
+      } else {
+        for (const script of inlineScripts(raw)) {
+          const bad = syntaxErrorLine(script.code);
+          if (bad) add('error', 'syntax', { file: path, line: lineOf(raw, script.index) + bad - 1 });
+        }
       }
       let m;
       const apiRe = /\bwebxdc\.([A-Za-z_$][\w$]*)/g;
@@ -134,6 +160,9 @@
         if (!usedIds.has(id)) { usedIds.add(id); usedIds[id] = { file: path, line: lineOf(js, m.index) }; }
       }
     }
+    for (const path of textFiles(p, /\.json$/i)) {
+      try { JSON.parse(p.files[path].content); } catch (error) { add('error', 'syntax', { file: path, line: 1 }); }
+    }
     for (const id of usedIds) {
       if (!definedIds.has(id) && !new RegExp('\\.id\\s*=\\s*["\'`]' + id + '["\'`]|setAttribute\\(\\s*["\'`]id["\'`]\\s*,\\s*["\'`]' + id).test(Object.values(p.files).map((f) => f.content || '').join('\n'))) {
         add('warn', 'missing_id', Object.assign({ vars: { id } }, usedIds[id]));
@@ -151,19 +180,38 @@
 
   /* ---------- Fixes ---------- */
   const FIXES = {
-    'remove-webxdc-js': (p) => { const path = Object.keys(p.files).find((x) => x.toLowerCase() === 'webxdc.js'); if (path) CS.projects.remove1(path, { project: p }); },
+    'remove-webxdc-js': (p) => { const path = Object.keys(p.files).find((x) => x.toLowerCase() === 'webxdc.js'); return path ? CS.projects.remove1(path, { project: p }) : false; },
     'add-charset': (p, item) => addToHead(p, item.file, '<meta charset="utf-8">'),
     'add-viewport': (p, item) => addToHead(p, item.file, '<meta name="viewport" content="width=device-width, initial-scale=1">'),
     'add-title': (p, item) => addToHead(p, item.file, '<title>' + U.escapeHtml(p.name) + '</title>'),
     'add-webxdc-script': (p) => addToHead(p, 'index.html', '<script src="webxdc.js"></script>'),
     'manifest-name': (p) => {
       const text = p.files['manifest.toml'].content;
-      CS.projects.write('manifest.toml', 'name = "' + String(p.name).replace(/["\\]/g, '') + '"\n' + text.replace(/^\s*name\s*=.*$/m, ''), { project: p });
+      const clean = String(p.name || '').replace(/["\\\u0000-\u001f\u007f]/g, '').trim() || 'app';
+      /* Replace any existing name line (double or single quotes) in place with a
+         replacement function: never a duplicate key, never "$&" expansion. */
+      const next = /^\s*name\s*=/m.test(text)
+        ? text.replace(/^\s*name\s*=.*$/m, () => 'name = "' + clean + '"')
+        : 'name = "' + clean + '"\n' + text;
+      CS.projects.write('manifest.toml', next, { project: p });
+      return true;
     },
     'create-index': (p) => CS.projects.write('index.html', '<!DOCTYPE html>\n<html>\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <title>' + U.escapeHtml(p.name) + '</title>\n  <script src="webxdc.js"></script>\n</head>\n<body>\n  <h1>' + U.escapeHtml(p.name) + '</h1>\n</body>\n</html>\n', { project: p })
   };
 
   const ORDER = { error: 0, warn: 1, tip: 2 };
+
+  /* A malformed project is never "ready": validate the shape before any rule
+     runs, and a rule that throws becomes an error item, not silence (A-15). */
+  function malformed(project) {
+    if (!project || typeof project !== 'object' || Array.isArray(project)) return true;
+    if (!project.files || typeof project.files !== 'object' || Array.isArray(project.files)) return true;
+    return Object.values(project.files).some((f) => !f || typeof f !== 'object' ||
+      (f.kind === 'text' ? typeof f.content !== 'string'
+        : f.kind === 'data' ? typeof f.dataUrl !== 'string'
+        : true));
+  }
+
   function check(project) {
     const items = [];
     const seen = new Set();
@@ -174,8 +222,12 @@
       seen.add(id);
       items.push(item);
     };
-    for (const rule of rules) {
-      try { rule(project, add); } catch (error) { console.error('[checker]', error); }
+    if (malformed(project)) {
+      add('error', 'invalid_project');
+    } else {
+      for (const rule of rules) {
+        try { rule(project, add); } catch (error) { console.error('[checker]', error); add('error', 'invalid_project'); }
+      }
     }
     items.sort((a, b) => ORDER[a.level] - ORDER[b.level] || String(a.file).localeCompare(String(b.file)) || a.line - b.line);
     const count = { error: 0, warn: 0, tip: 0 };
@@ -184,10 +236,9 @@
   }
 
   function fix(project, item) {
-    const fn = item.fix && FIXES[item.fix];
-    if (!fn) return false;
-    fn(project, item);
-    return true;
+    const fn = item && item.fix && FIXES[item.fix];
+    if (!fn || malformed(project)) return false;
+    try { return fn(project, item) !== false; } catch (error) { console.error('[checker]', error); return false; }
   }
 
   CS.checker = { check, fix, addRule: (fn) => rules.push(fn), addFix: (id, fn) => { FIXES[id] = fn; }, API, syntaxErrorLine };
